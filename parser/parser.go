@@ -19,6 +19,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -231,9 +232,18 @@ func (sp *SubParser) fetchSubscription() (string, error) {
 		ua = "subconverter/0.7.2 subconvergo/0.1.0"
 	}
 
-	body, err := fetcher.ForConfig(config.Global.Advanced.MaxAllowedDownloadSize, sp.Proxy).Get(targetURL, map[string]string{
+	headers := map[string]string{
 		"User-Agent": ua,
-	})
+	}
+
+	body, err := fetcher.ForConfig(config.Global.Advanced.MaxAllowedDownloadSize, sp.Proxy).Get(targetURL, headers)
+	if err != nil && shouldRetryDirect(sp.Proxy, err) {
+		// The upstream proxy is unreachable or refuses the connection. Retry
+		// directly instead of dropping the whole source: the profile is still
+		// generated when the fetch fails, so the loss is silent.
+		log.Printf("[parser.fetchSubscription] index=%d url=%s proxy path failed (%v), retrying direct", sp.Index, utils.RedactURL(sp.URL), err)
+		body, err = fetcher.DirectForConfig(config.Global.Advanced.MaxAllowedDownloadSize).Get(targetURL, headers)
+	}
 	if err != nil {
 		log.Printf("[parser.fetchSubscription] index=%d url=%s error=%v", sp.Index, utils.RedactURL(sp.URL), err)
 		// Try stale cache if enabled
@@ -255,6 +265,24 @@ func (sp *SubParser) fetchSubscription() (string, error) {
 
 	log.Printf("[parser.fetchSubscription] index=%d url=%s size=%d", sp.Index, utils.RedactURL(sp.URL), len(body))
 	return string(body), nil
+}
+
+// shouldRetryDirect reports whether a failed fetch through the configured
+// upstream proxy should be retried without it.
+//
+// A transport failure means the proxy itself could not carry the request
+// (unreachable, connection refused, timeout). The subscription is dropped
+// entirely otherwise, and the profile is still generated, so the loss is
+// silent — retrying directly keeps the source alive. An HTTP status error
+// means the server answered through the proxy, so that answer stands and is
+// not retried.
+func shouldRetryDirect(proxy string, err error) bool {
+	p := strings.TrimSpace(proxy)
+	if p == "" || strings.EqualFold(p, "NONE") {
+		return false
+	}
+	var statusErr *fetcher.HTTPStatusError
+	return !errors.As(err, &statusErr)
 }
 
 // ProcessRemark ensures unique remarks by appending _N suffix for duplicates

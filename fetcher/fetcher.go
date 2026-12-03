@@ -190,7 +190,13 @@ func New(l Limits, opts ...Option) *Fetcher {
 	for _, opt := range opts {
 		opt(f)
 	}
-	f.client = &http.Client{
+	f.client = f.buildClient()
+	return f
+}
+
+// buildClient creates the HTTP client for this fetcher.
+func (f *Fetcher) buildClient() *http.Client {
+	return &http.Client{
 		Transport: &http.Transport{
 			Proxy:                 f.proxyFunc,
 			DialContext:           f.safeDialContext,
@@ -204,7 +210,28 @@ func New(l Limits, opts ...Option) *Fetcher {
 		Timeout:       f.limits.Timeout,
 		CheckRedirect: f.checkRedirect,
 	}
-	return f
+}
+
+// Direct returns a copy of f that connects without the upstream proxy. The
+// copy keeps the limits, allowed hosts and dialer of f, so a caller can fall
+// back from a failing proxy without losing its other settings.
+func (f *Fetcher) Direct() *Fetcher {
+	c := *f
+	c.proxyFunc = nil
+	c.proxyHost = ""
+	c.proxyPort = ""
+	c.client = c.buildClient()
+	return &c
+}
+
+// DirectForConfig returns a fetcher that bypasses any upstream proxy: the
+// process-wide override when set, otherwise a fetcher whose limits derive
+// from the advanced config values.
+func DirectForConfig(maxAllowedDownloadSize int) *Fetcher {
+	if g := Global(); g != nil {
+		return g.Direct()
+	}
+	return New(LimitsFromConfig(maxAllowedDownloadSize))
 }
 
 // Get fetches rawURL and returns the response body, enforcing scheme,
