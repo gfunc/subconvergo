@@ -19,6 +19,18 @@ type MihomoProxy struct {
 	Options map[string]interface{} `yaml:"-" json:"-"`
 }
 
+// noTLSTransports are proxy types that never carry a TLS layer, so the global
+// skip-cert-verify / tls13 overrides are meaningless for them. Types that can
+// wrap TLS (ss/ssr via plugins, http via https) keep inheriting the defaults.
+var noTLSTransports = map[string]bool{
+	"wireguard": true,
+	"socks5":    true,
+}
+
+func supportsTLS(proxyType string) bool {
+	return !noTLSTransports[proxyType]
+}
+
 func (m *MihomoProxy) ToSingleConfig(opts *config.ProxySetting) (string, error) {
 	if m.ProxyInterface == nil {
 		return "", fmt.Errorf("Plain proxy is not set")
@@ -76,10 +88,10 @@ func (m *MihomoProxy) ToClashConfig(opts *config.ProxySetting) (map[string]inter
 		if _, ok := merged["tfo"]; !ok && opts.TFO != nil {
 			merged["tfo"] = *opts.TFO
 		}
-		if _, ok := merged["skip-cert-verify"]; !ok && opts.SCV != nil {
+		if _, ok := merged["skip-cert-verify"]; !ok && opts.SCV != nil && supportsTLS(m.GetType()) {
 			merged["skip-cert-verify"] = *opts.SCV
 		}
-		if _, ok := merged["tls13"]; !ok && opts.TLS13 != nil {
+		if _, ok := merged["tls13"]; !ok && opts.TLS13 != nil && supportsTLS(m.GetType()) {
 			merged["tls13"] = *opts.TLS13
 		}
 

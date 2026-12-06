@@ -101,3 +101,36 @@ func TestMihomoProxy_ToClashConfig_GlobalOverrides(t *testing.T) {
 	// Verify name is updated to remark
 	assert.Equal(t, "ss-proxy", clashConfig["name"])
 }
+
+func TestMihomoProxy_ToClashConfig_NoTLSOverridesForNonTLSTypes(t *testing.T) {
+	scv := true
+	tls13 := true
+	opts := &config.ProxySetting{SCV: &scv, TLS13: &tls13}
+
+	wgProxy := &WireGuardProxy{
+		BaseProxy: core.BaseProxy{Type: "wireguard", Remark: "wg", Server: "1.2.3.4", Port: 29976},
+		Ip: "10.99.0.2", PrivateKey: "AAAA", PublicKey: "BBBB",
+	}
+	mihomoProxy := &MihomoProxy{ProxyInterface: wgProxy}
+
+	clashConfig, err := mihomoProxy.ToClashConfig(opts)
+	assert.NoError(t, err)
+	assert.Equal(t, "10.99.0.2", clashConfig["ip"])
+	assert.NotContains(t, clashConfig, "skip-cert-verify")
+	assert.NotContains(t, clashConfig, "tls13")
+}
+
+func TestMihomoProxy_ToClashConfig_TLSOverridesStillAppliedToTLSTypes(t *testing.T) {
+	scv := true
+	opts := &config.ProxySetting{SCV: &scv}
+
+	trojanProxy := &TrojanProxy{
+		BaseProxy: core.BaseProxy{Type: "trojan", Remark: "tj", Server: "1.2.3.4", Port: 443},
+		Password: "pw", TLS: true,
+	}
+	mihomoProxy := &MihomoProxy{ProxyInterface: trojanProxy}
+
+	clashConfig, err := mihomoProxy.ToClashConfig(opts)
+	assert.NoError(t, err)
+	assert.Equal(t, true, clashConfig["skip-cert-verify"])
+}
