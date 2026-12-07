@@ -182,6 +182,37 @@ func TestClashGenerator_Generate_WithGroupsAndRules(t *testing.T) {
 	assert.Equal(t, "DOMAIN-SUFFIX,google.com,Select Group", rulesList[0])
 }
 
+// A select group may carry url/interval so dashboards can show per-node delay
+// without the group auto-switching. The generator must not drop them.
+func TestClashGenerator_SelectGroupKeepsHealthCheckFields(t *testing.T) {
+	gen := &ClashGenerator{}
+	groups := []config.ProxyGroupConfig{
+		{
+			Name:      "Home",
+			Type:      "select",
+			URL:       "http://connect.rom.miui.com/generate_204",
+			Interval:  120,
+			Tolerance: 50,
+			Rule:      []string{"[]ss-proxy"},
+		},
+	}
+	opts := core.GeneratorOptions{
+		Base:         "proxies: []\nproxy-groups: []\nrules: []",
+		ProxySetting: config.ProxySetting{},
+		Rule:         true,
+	}
+	output, err := gen.Generate(getTestProxies(), groups, []string{"MATCH,Home"}, nil, opts)
+	assert.NoError(t, err)
+
+	var result map[string]interface{}
+	assert.NoError(t, yaml.Unmarshal([]byte(output), &result))
+	g := result["proxy-groups"].([]interface{})[0].(map[string]interface{})
+	assert.Equal(t, "select", g["type"], "must stay select — manual choice is the point")
+	assert.Equal(t, "http://connect.rom.miui.com/generate_204", g["url"])
+	assert.Equal(t, 120, g["interval"])
+	assert.Equal(t, 50, g["tolerance"])
+}
+
 func TestClashGenerator_Generate_WithRulesets(t *testing.T) {
 	// Create temporary ruleset file under the configured base path (local
 	// rulesets are confined to base_path/rules).
