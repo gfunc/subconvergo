@@ -310,7 +310,7 @@ func generateClashProxyGroups(proxies []pc.ProxyInterface, groups []config.Proxy
 		// Add type-specific fields
 		groupType := strings.ToLower(group.Type)
 		switch groupType {
-		case "url-test", "fallback", "load-balance":
+		case "select", "url-test", "fallback", "load-balance":
 			if group.URL != "" {
 				clashGroup["url"] = group.URL
 			}
