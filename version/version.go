@@ -3,7 +3,7 @@
 package version
 
 var (
-	Version   = "0.3.3"
+	Version   = "0.3.4"
 	BuildTime = "unknown"
 	GitCommit = "unknown"
 )
