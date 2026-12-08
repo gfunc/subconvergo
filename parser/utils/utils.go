@@ -25,6 +25,12 @@ func ToMihomoProxyFromClash(pObj core.ParsableProxy, config map[string]interface
 	// line-oriented output.
 	SanitizeProxy(pObj)
 	for k, v := range config {
+		if IsPemField(k) {
+			if str, ok := v.(string); ok {
+				config[k] = SanitizePemField(str)
+				continue
+			}
+		}
 		config[k] = sanitizeAny(v)
 	}
 	// If it's already a MihomoProxy, just update the options
@@ -268,12 +274,49 @@ func SanitizeProxy(pObj core.ParsableProxy) {
 		}
 		if mp.Options != nil {
 			for k, v := range mp.Options {
+				if IsPemField(k) {
+					if str, ok := v.(string); ok {
+						mp.Options[k] = SanitizePemField(str)
+						continue
+					}
+				}
 				mp.Options[k] = sanitizeAny(v)
 			}
 		}
 		return
 	}
 	sanitizeProxyValue(reflect.ValueOf(pObj))
+}
+
+// pemFields are proxy option keys whose value is PEM or raw base64 key
+// material. PEM is multi-line by definition; stripping its newlines yields
+// an unparseable certificate. Only the newline is preserved for these keys —
+// every other control character is still removed, and every other field
+// still goes through SanitizeScalarField.
+var pemFields = map[string]bool{
+	"certificate":    true,
+	"private-key":    true,
+	"ca":             true,
+	"public-key":     true,
+	"pre-shared-key": true,
+}
+
+// IsPemField reports whether the option key holds PEM/key material that must
+// keep its line breaks.
+func IsPemField(key string) bool { return pemFields[key] }
+
+// SanitizePemField keeps '\n' (needed by PEM) and strips every other control
+// character, including '\r' and NUL.
+func SanitizePemField(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func sanitizeProxyValue(v reflect.Value) {

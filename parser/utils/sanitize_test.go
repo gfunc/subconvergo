@@ -166,3 +166,35 @@ func TestIsSafeGroupFilter_LengthBoundary(t *testing.T) {
 	assert.True(t, IsSafeGroupFilter(strings.Repeat("a", MaxGroupFilterLength)))
 	assert.False(t, IsSafeGroupFilter(strings.Repeat("a", MaxGroupFilterLength+1)))
 }
+
+// PEM material (certificate / private-key / ca) is multi-line by definition;
+// stripping its newlines produces an unparseable cert. Only those keys keep
+// newlines — every other control char, and every other field, is still
+// stripped, so the INI-section injection guard stays intact.
+func TestToMihomoProxy_KeepsNewlinesInPemFields(t *testing.T) {
+	pem := "-----BEGIN CERTIFICATE-----\nMIIBVjCB\n-----END CERTIFICATE-----\n"
+	opts := map[string]interface{}{
+		"name":         "v\ngroup2 X", // not a PEM field: newline must go
+		"certificate":  pem,
+		"private-key":  "-----BEGIN EC PRIVATE KEY-----\nMHcC\n-----END EC PRIVATE KEY-----\n",
+		"ca":           pem,
+		"public-key":   "line1\nline2",
+		"client-fingerprint": "chrome\r\n[rewrite_local]", // not PEM: must be stripped
+	}
+	out, err := ToMihomoProxyFromClash(&impl.VLESSProxy{}, opts)
+	require.NoError(t, err)
+	mp, ok := out.(*impl.MihomoProxy)
+	require.True(t, ok)
+
+	assert.Equal(t, pem, mp.Options["certificate"], "PEM newlines must survive")
+	assert.Equal(t, pem, mp.Options["ca"])
+	assert.Equal(t, "-----BEGIN EC PRIVATE KEY-----\nMHcC\n-----END EC PRIVATE KEY-----\n", mp.Options["private-key"])
+	assert.Equal(t, "line1\nline2", mp.Options["public-key"])
+	assert.Equal(t, "vgroup2 X", mp.Options["name"], "non-PEM field still stripped")
+	assert.Equal(t, "chrome[rewrite_local]", mp.Options["client-fingerprint"], "non-PEM key still stripped")
+
+	// a PEM field still cannot smuggle other control chars
+	bad, err := ToMihomoProxyFromClash(&impl.VLESSProxy{}, map[string]interface{}{"certificate": "a\x00b\nc\rd"})
+	require.NoError(t, err)
+	assert.Equal(t, "ab\ncd", bad.(*impl.MihomoProxy).Options["certificate"], "only \\n is preserved in PEM fields")
+}
