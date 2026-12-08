@@ -325,6 +325,44 @@ func sanitizeProxyValue(v reflect.Value) {
 	}
 }
 
+// pemFieldName reports whether a struct field is PEM/key material. The
+// check uses the yaml/json tag name so it covers the typed proxy structs
+// (e.g. VLESSProxy.Certificate tagged `certificate`) the same way the
+// Options map is covered.
+func pemFieldName(sf reflect.StructField) bool {
+	tag := sf.Tag.Get("yaml")
+	if i := strings.Index(tag, ","); i >= 0 {
+		tag = tag[:i]
+	}
+	if tag == "" || tag == "-" {
+		tag = sf.Tag.Get("json")
+		if i := strings.Index(tag, ","); i >= 0 {
+			tag = tag[:i]
+		}
+	}
+	if tag == "" || tag == "-" {
+		tag = sf.Name
+	}
+	// struct fields use snake_case tags (private_key_pem); normalise both
+	// spellings so the whitelist matches either form.
+	if IsPemField(tag) {
+		return true
+	}
+	return IsPemField(strings.ReplaceAll(tag, "_", "-")) || isPemStructName(sf.Name)
+}
+
+var pemStructNames = map[string]bool{
+	"Certificate":   true,
+	"PrivateKeyPem": true,
+	"PrivateKey":    true,
+	"PublicKeyPem":  true,
+	"PublicKey":     true,
+	"PreSharedKey":  true,
+	"PresharedKey":  true,
+}
+
+func isPemStructName(name string) bool { return pemStructNames[name] }
+
 func sanitizeStructFields(v reflect.Value) {
 	t := v.Type()
 	for i := 0; i < v.NumField(); i++ {
@@ -335,7 +373,11 @@ func sanitizeStructFields(v reflect.Value) {
 		switch f.Kind() {
 		case reflect.String:
 			if f.CanSet() {
-				f.SetString(SanitizeScalarField(f.String()))
+				if pemFieldName(t.Field(i)) {
+					f.SetString(SanitizePemField(f.String()))
+				} else {
+					f.SetString(SanitizeScalarField(f.String()))
+				}
 			}
 		case reflect.Struct:
 			sanitizeStructFields(f)
