@@ -90,7 +90,25 @@ func startServer() {
 	// Set gin mode
 	gin.SetMode(gin.ReleaseMode)
 
-	router := gin.Default()
+	router := newRouter()
+
+	addr := fmt.Sprintf("%s:%d", config.Global.Server.Listen, config.Global.Server.Port)
+	log.Printf("Startup completed. Serving HTTP @ http://%s", addr)
+	log.Printf("Loaded %d alias(es)", len(config.Global.Aliases))
+
+	srv := buildHTTPServer(addr, router)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+func newRouter() *gin.Engine {
+	router := gin.New()
+	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
+		return fmt.Sprintf("[GIN] %v | %3d | %13v | %15s | %-7s %s\n",
+			param.TimeStamp.Format(time.RFC3339), param.StatusCode, param.Latency,
+			param.ClientIP, param.Method, param.Request.URL.Path)
+	}), gin.Recovery())
 
 	// Enforce the advanced concurrency/pending limits on every route.
 	router.Use(concurrencyLimitMiddleware(
@@ -138,15 +156,7 @@ func startServer() {
 		})
 	}
 
-	// Start server
-	addr := fmt.Sprintf("%s:%d", config.Global.Server.Listen, config.Global.Server.Port)
-	log.Printf("Startup completed. Serving HTTP @ http://%s", addr)
-	log.Printf("Loaded %d alias(es)", len(config.Global.Aliases))
-
-	srv := buildHTTPServer(addr, router)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatalf("Failed to start server: %v", err)
-	}
+	return router
 }
 
 // buildHTTPServer builds the HTTP server with finite timeouts; bare
