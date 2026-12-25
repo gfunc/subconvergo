@@ -1,0 +1,61 @@
+[common]
+api_mode = false
+api_access_token = "GOLDEN-GLOBAL-TOKEN"
+default_url = ["file://resources/nodes.yaml"]
+enable_insert = true
+insert_url = ["file://resources/insert.txt"]
+prepend_insert_url = true
+base_path = "base"
+clash_rule_base = "base/all_base.tpl"
+surge_rule_base = "base/all_base.tpl"
+surfboard_rule_base = "base/all_base.tpl"
+quanx_rule_base = "base/all_base.tpl"
+loon_rule_base = "base/all_base.tpl"
+singbox_rule_base = "base/singbox.json"
+proxy_config = "NONE"
+proxy_ruleset = "NONE"
+proxy_subscription = "NONE"
+
+[managed_config]
+managed_config_prefix = "http://golden.invalid"
+
+[emojis]
+add_emoji = true
+remove_old_emoji = false
+
+[[emojis.emoji]]
+import = "emoji/golden_emoji.txt"
+
+[[custom_groups]]
+name = "GOLDEN-Proxy"
+type = "select"
+rule = [".*"]
+
+[[custom_groups]]
+name = "GOLDEN-Auto"
+type = "url-test"
+rule = ["GOLDEN-.*"]
+url = "http://www.gstatic.com/generate_204"
+interval = 300
+
+[ruleset]
+enabled = true
+
+[[rulesets]]
+group = "GOLDEN-Proxy"
+rule = "[]GEOIP,CN,DIRECT"
+
+[[rulesets]]
+group = "GOLDEN-Proxy"
+rule = "[]DOMAIN-SUFFIX,golden.invalid"
+
+[[template.globals]]
+key = "clash.http_port"
+value = "7890"
+
+[server]
+listen = "127.0.0.1"
+
+[advanced]
+enable_cache = false
+skip_failed_links = true

@@ -1,0 +1,45 @@
+status: 200
+content-type: text/plain;charset=utf-8
+
+
+
+
+
+
+[General]
+ipv6 = false
+dns-server = 119.29.29.29, 223.5.5.5
+doh-server = https://223.5.5.5/resolve, https://sm2.doh.pub/dns-query
+allow-wifi-access = false
+wifi-access-http-port = 7222
+wifi-access-socks5-port = 7221
+proxy-test-url = http://connectivitycheck.gstatic.com
+test-timeout = 2
+interface-mode = auto
+sni-sniffing = true
+disable-stun = true
+disconnect-on-policy-change = true
+switch-node-after-failure-times = 3
+skip-proxy = 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, localhost, *.local
+bypass-tun = 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16
+
+
+
+
+
+
+
+[Proxy]
+GOLDEN-INSERT-ONE = Shadowsocks,192.0.2.21,8388,aes-128-gcm,"GOLDEN-INSERT-PASSWORD"
+🟢 GOLDEN-NODE-ONE = Shadowsocks,192.0.2.1,8388,aes-128-gcm,"GOLDEN-PASSWORD-ONE"
+GOLDEN-NODE-TWO = trojan, 198.51.100.2, 443, password=GOLDEN-PASSWORD-TWO, sni=node.golden.invalid, udp-relay=true
+GOLDEN-NODE-THREE = vmess, 203.0.113.3, 443, username=GOLDEN-UUID-THREE, tls=true
+
+[Proxy Group]
+GOLDEN-Proxy = select, GOLDEN-INSERT-ONE, 🟢 GOLDEN-NODE-ONE, GOLDEN-NODE-TWO, GOLDEN-NODE-THREE, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Proxy.png
+GOLDEN-Auto = url-test, GOLDEN-INSERT-ONE, 🟢 GOLDEN-NODE-ONE, GOLDEN-NODE-TWO, GOLDEN-NODE-THREE, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Proxy.png
+
+[Rule]
+RULE-SET,,GOLDEN-Proxy
+RULE-SET,,GOLDEN-Proxy
+FINAL,DIRECT

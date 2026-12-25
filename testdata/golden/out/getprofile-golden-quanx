@@ -1,0 +1,44 @@
+status: 200
+content-type: text/plain;charset=utf-8
+
+
+
+
+
+
+
+
+[general]
+excluded_routes=192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8
+geo_location_checker=http://ip-api.com/json/?lang=zh-CN, https://github.com/KOP-XIAO/QuantumultX/raw/master/Scripts/IP_API.js
+network_check_url=http://www.baidu.com/
+server_check_url=http://www.gstatic.com/generate_204
+
+[dns]
+server=119.29.29.29
+server=223.5.5.5
+server=1.0.0.1
+server=8.8.8.8
+
+
+
+
+
+[server_local]
+shadowsocks=192.0.2.21:8388, method=aes-128-gcm, password=GOLDEN-INSERT-PASSWORD, tag=GOLDEN-INSERT-ONE
+shadowsocks=192.0.2.1:8388, method=aes-128-gcm, password=GOLDEN-PASSWORD-ONE, tag=🟢 GOLDEN-NODE-ONE
+trojan=198.51.100.2:443, password=GOLDEN-PASSWORD-TWO, tls-host=node.golden.invalid, udp-relay=true, tag=GOLDEN-NODE-TWO
+vmess=203.0.113.3:443, method=aes-128-gcm, password=GOLDEN-UUID-THREE, obfs=over-tls, tag=GOLDEN-NODE-THREE
+shadowsocks=192.0.2.11:8388, method=aes-128-gcm, password=GOLDEN-REMOTE-PASSWORD-ONE, tag=🔵 GOLDEN-REMOTE-ONE
+trojan=198.51.100.12:443, password=GOLDEN-REMOTE-PASSWORD-TWO, tls-host=remote.golden.invalid, tag=🔵 GOLDEN-REMOTE-TWO
+shadowsocks=203.0.113.13:8388, method=aes-128-gcm, password=GOLDEN-SSR-PASSWORD, ssr-protocol=, obfs=, tag=🔵 GOLDEN-REMOTE-SSR
+
+[policy]
+static=GOLDEN-Proxy, GOLDEN-INSERT-ONE, 🟢 GOLDEN-NODE-ONE, GOLDEN-NODE-TWO, GOLDEN-NODE-THREE, 🔵 GOLDEN-REMOTE-ONE, 🔵 GOLDEN-REMOTE-TWO, 🔵 GOLDEN-REMOTE-SSR, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Proxy.png
+available=GOLDEN-Auto, GOLDEN-INSERT-ONE, 🟢 GOLDEN-NODE-ONE, GOLDEN-NODE-TWO, GOLDEN-NODE-THREE, 🔵 GOLDEN-REMOTE-ONE, 🔵 GOLDEN-REMOTE-TWO, 🔵 GOLDEN-REMOTE-SSR, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Proxy.png
+static=GOLDEN-Imported, GOLDEN-INSERT-ONE, 🟢 GOLDEN-NODE-ONE, GOLDEN-NODE-TWO, GOLDEN-NODE-THREE, 🔵 GOLDEN-REMOTE-ONE, 🔵 GOLDEN-REMOTE-TWO, 🔵 GOLDEN-REMOTE-SSR, img-url=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Proxy.png
+
+[filter_local]
+#  rules
+#  rules
+FINAL,DIRECT

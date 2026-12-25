@@ -1,0 +1,249 @@
+status: 200
+content-type: application/json;charset=utf-8
+
+{
+    "dns": {
+        "fakeip": {
+            "enabled": true,
+            "inet4_range": "198.18.0.0/15",
+            "inet6_range": "fc00::/18"
+        },
+        "final": "dns_direct",
+        "independent_cache": true,
+        "rules": [
+            {
+                "outbound": [
+                    "any"
+                ],
+                "server": "dns_resolver"
+            },
+            {
+                "disable_cache": true,
+                "geosite": [
+                    "category-ads-all"
+                ],
+                "server": "dns_block"
+            },
+            {
+                "geosite": [
+                    "geolocation-!cn"
+                ],
+                "query_type": [
+                    "A",
+                    "AAAA"
+                ],
+                "server": "dns_fakeip"
+            },
+            {
+                "geosite": [
+                    "geolocation-!cn"
+                ],
+                "server": "dns_proxy"
+            }
+        ],
+        "servers": [
+            {
+                "address": "tls://1.1.1.1",
+                "address_resolver": "dns_resolver",
+                "tag": "dns_proxy"
+            },
+            {
+                "address": "h3://dns.alidns.com/dns-query",
+                "address_resolver": "dns_resolver",
+                "detour": "DIRECT",
+                "tag": "dns_direct"
+            },
+            {
+                "address": "fakeip",
+                "tag": "dns_fakeip"
+            },
+            {
+                "address": "223.5.5.5",
+                "detour": "DIRECT",
+                "tag": "dns_resolver"
+            },
+            {
+                "address": "rcode://success",
+                "tag": "block"
+            }
+        ]
+    },
+    "experimental": {
+        "cache_file": {
+            "enabled": true,
+            "store_fakeip": true
+        },
+        "clash_api": {
+            "default_mode": "rule",
+            "external_controller": "127.0.0.1:9090",
+            "external_ui": "dashboard"
+        }
+    },
+    "inbounds": [
+        {
+            "listen": "0.0.0.0",
+            "listen_port": 2080,
+            "tag": "mixed-in",
+            "type": "mixed"
+        },
+        {
+            "auto_route": true,
+            "inet4_address": "172.19.0.1/30",
+            "inet6_address": "fdfe:dcba:9876::1/126",
+            "sniff": true,
+            "stack": "mixed",
+            "strict_route": true,
+            "tag": "tun-in",
+            "type": "tun"
+        }
+    ],
+    "log": {
+        "disabled": false,
+        "level": "info",
+        "timestamp": true
+    },
+    "ntp": {
+        "detour": "DIRECT",
+        "enabled": true,
+        "interval": "30m",
+        "server": "time.apple.com",
+        "server_port": 123
+    },
+    "outbounds": [
+        {
+            "tag": "DIRECT",
+            "type": "direct"
+        },
+        {
+            "tag": "REJECT",
+            "type": "block"
+        },
+        {
+            "method": "aes-128-gcm",
+            "password": "GOLDEN-INSERT-PASSWORD",
+            "server": "192.0.2.21",
+            "server_port": 8388,
+            "tag": "GOLDEN-INSERT-ONE",
+            "type": "shadowsocks"
+        },
+        {
+            "method": "aes-128-gcm",
+            "password": "GOLDEN-PASSWORD-ONE",
+            "server": "192.0.2.1",
+            "server_port": 8388,
+            "tag": "🟢 GOLDEN-NODE-ONE",
+            "type": "shadowsocks"
+        },
+        {
+            "password": "GOLDEN-PASSWORD-TWO",
+            "server": "198.51.100.2",
+            "server_port": 443,
+            "tag": "GOLDEN-NODE-TWO",
+            "tls": {
+                "enabled": true,
+                "server_name": "node.golden.invalid"
+            },
+            "type": "trojan"
+        },
+        {
+            "alter_id": 0,
+            "security": "auto",
+            "server": "203.0.113.3",
+            "server_port": 443,
+            "tag": "GOLDEN-NODE-THREE",
+            "tls": {
+                "enabled": true
+            },
+            "type": "vmess",
+            "uuid": "GOLDEN-UUID-THREE"
+        },
+        {
+            "method": "aes-128-gcm",
+            "password": "GOLDEN-REMOTE-PASSWORD-ONE",
+            "server": "192.0.2.11",
+            "server_port": 8388,
+            "tag": "🔵 GOLDEN-REMOTE-ONE",
+            "type": "shadowsocks"
+        },
+        {
+            "password": "GOLDEN-REMOTE-PASSWORD-TWO",
+            "server": "198.51.100.12",
+            "server_port": 443,
+            "tag": "🔵 GOLDEN-REMOTE-TWO",
+            "tls": {
+                "enabled": true,
+                "server_name": "remote.golden.invalid"
+            },
+            "type": "trojan"
+        },
+        {
+            "method": "aes-128-gcm",
+            "password": "GOLDEN-SSR-PASSWORD",
+            "server": "203.0.113.13",
+            "server_port": 8388,
+            "tag": "🔵 GOLDEN-REMOTE-SSR",
+            "type": "shadowsocks"
+        },
+        {
+            "outbounds": [
+                "GOLDEN-INSERT-ONE",
+                "🟢 GOLDEN-NODE-ONE",
+                "GOLDEN-NODE-TWO",
+                "GOLDEN-NODE-THREE",
+                "🔵 GOLDEN-REMOTE-ONE",
+                "🔵 GOLDEN-REMOTE-TWO",
+                "🔵 GOLDEN-REMOTE-SSR"
+            ],
+            "tag": "GOLDEN-Proxy",
+            "type": "selector"
+        },
+        {
+            "interval": "300s",
+            "outbounds": [
+                "GOLDEN-INSERT-ONE",
+                "🟢 GOLDEN-NODE-ONE",
+                "GOLDEN-NODE-TWO",
+                "GOLDEN-NODE-THREE",
+                "🔵 GOLDEN-REMOTE-ONE",
+                "🔵 GOLDEN-REMOTE-TWO",
+                "🔵 GOLDEN-REMOTE-SSR"
+            ],
+            "tag": "GOLDEN-Auto",
+            "type": "urltest",
+            "url": "http://www.gstatic.com/generate_204"
+        },
+        {
+            "outbounds": [
+                "GOLDEN-INSERT-ONE",
+                "🟢 GOLDEN-NODE-ONE",
+                "GOLDEN-NODE-TWO",
+                "GOLDEN-NODE-THREE",
+                "🔵 GOLDEN-REMOTE-ONE",
+                "🔵 GOLDEN-REMOTE-TWO",
+                "🔵 GOLDEN-REMOTE-SSR"
+            ],
+            "tag": "GOLDEN-Imported",
+            "type": "selector"
+        }
+    ],
+    "route": {
+        "auto_detect_interface": true,
+        "rules": [
+            {
+                "outbound": "GOLDEN-Proxy",
+                "rule_set": [
+                    ""
+                ]
+            },
+            {
+                "outbound": "GOLDEN-Proxy",
+                "rule_set": [
+                    ""
+                ]
+            },
+            {
+                "outbound": "DIRECT"
+            }
+        ]
+    }
+}

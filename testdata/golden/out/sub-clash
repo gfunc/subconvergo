@@ -1,0 +1,63 @@
+status: 200
+content-type: text/yaml;charset=utf-8
+
+allow-lan: true
+external-controller: 127.0.0.1:9090
+log-level: info
+mode: Rule
+port: 7890
+proxies:
+    - cipher: aes-128-gcm
+      name: GOLDEN-INSERT-ONE
+      password: GOLDEN-INSERT-PASSWORD
+      port: 8388
+      server: 192.0.2.21
+      type: ss
+    - cipher: aes-128-gcm
+      name: "\U0001F535 GOLDEN-REMOTE-ONE"
+      password: GOLDEN-REMOTE-PASSWORD-ONE
+      port: 8388
+      server: 192.0.2.11
+      type: ss
+    - name: "\U0001F535 GOLDEN-REMOTE-TWO"
+      password: GOLDEN-REMOTE-PASSWORD-TWO
+      port: 443
+      server: 198.51.100.12
+      sni: remote.golden.invalid
+      type: trojan
+    - cipher: aes-128-gcm
+      name: "\U0001F535 GOLDEN-REMOTE-SSR"
+      password: GOLDEN-SSR-PASSWORD
+      port: 8388
+      server: 203.0.113.13
+      type: ss
+proxy-groups:
+    - name: GOLDEN-Proxy
+      proxies:
+        - GOLDEN-INSERT-ONE
+        - "\U0001F535 GOLDEN-REMOTE-ONE"
+        - "\U0001F535 GOLDEN-REMOTE-TWO"
+        - "\U0001F535 GOLDEN-REMOTE-SSR"
+      type: select
+    - interval: 300
+      name: GOLDEN-Auto
+      proxies:
+        - GOLDEN-INSERT-ONE
+        - "\U0001F535 GOLDEN-REMOTE-ONE"
+        - "\U0001F535 GOLDEN-REMOTE-TWO"
+        - "\U0001F535 GOLDEN-REMOTE-SSR"
+      type: url-test
+      url: http://www.gstatic.com/generate_204
+    - name: GOLDEN-Remote
+      proxies:
+        - GOLDEN-INSERT-ONE
+        - "\U0001F535 GOLDEN-REMOTE-ONE"
+        - "\U0001F535 GOLDEN-REMOTE-TWO"
+        - "\U0001F535 GOLDEN-REMOTE-SSR"
+      type: select
+rules:
+    - GEOIP,CN,DIRECT,GOLDEN-Proxy
+    - DOMAIN-SUFFIX,golden.invalid,GOLDEN-Proxy
+    - DOMAIN-SUFFIX,remote.golden.invalid,GOLDEN-Remote
+    - MATCH,DIRECT
+socks-port: 7891

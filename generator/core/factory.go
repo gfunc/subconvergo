@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -15,6 +16,18 @@ func RegisterGenerator(g Generator) {
 	mu.Lock()
 	defer mu.Unlock()
 	generators[g.Name()] = g
+}
+
+// GeneratorNames returns the registered generator names, sorted
+func GeneratorNames() []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	names := make([]string, 0, len(generators))
+	for name := range generators {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // GetGenerator returns a generator by name
