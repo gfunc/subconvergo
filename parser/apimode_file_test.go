@@ -54,18 +54,42 @@ func TestParse_APIModeRejectsPlainLocalPath(t *testing.T) {
 	}
 }
 
-// TestParse_NonAPIModeLocalFileAllowed pins the trusted-deployment opt-in:
-// with api_mode=false a local subscription file must still be parsed.
-func TestParse_NonAPIModeLocalFileAllowed(t *testing.T) {
+func TestParse_ServerOwnedLocalFileAllowed(t *testing.T) {
 	setAPIMode(t, false)
 	path := writeLocalSubFile(t)
 
-	sp := &SubParser{URL: "file://" + path}
+	sp := &SubParser{URL: "file://" + path, AllowLocalFile: true}
 	sc, err := sp.Parse()
 	if err != nil {
-		t.Fatalf("non-API mode must allow local subscription files: %v", err)
+		t.Fatalf("a server-owned local file must load outside api_mode: %v", err)
 	}
 	if len(sc.Proxies) != 1 || !strings.Contains(sc.Proxies[0].GetRemark(), apiModeFileMarker) {
-		t.Fatalf("expected marker node from local file, got %d proxies", len(sc.Proxies))
+		t.Fatalf("expected the marker node from the local file, got %d proxies", len(sc.Proxies))
+	}
+}
+
+func TestParse_APIModeRejectsServerOwnedLocalFile(t *testing.T) {
+	setAPIMode(t, true)
+	path := writeLocalSubFile(t)
+
+	sp := &SubParser{URL: "file://" + path, AllowLocalFile: true}
+	sc, err := sp.Parse()
+	if err == nil {
+		t.Fatalf("api_mode must refuse local files even for server-owned sources, parsed %d proxies", len(sc.Proxies))
+	}
+}
+
+func TestParse_ClientSuppliedLocalFileRejected(t *testing.T) {
+	path := writeLocalSubFile(t)
+	for _, apiMode := range []bool{false, true} {
+		for _, rawURL := range []string{"file://" + path, path} {
+			setAPIMode(t, apiMode)
+			sp := &SubParser{URL: rawURL}
+			sc, err := sp.Parse()
+			if err == nil {
+				t.Fatalf("api_mode=%t url=%q: a source without AllowLocalFile must not read a local file, parsed %d proxies",
+					apiMode, rawURL, len(sc.Proxies))
+			}
+		}
 	}
 }
