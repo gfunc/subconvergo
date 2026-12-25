@@ -1,0 +1,59 @@
+status: 200
+content-type: text/yaml;charset=utf-8
+
+allow-lan: true
+external-controller: 127.0.0.1:9090
+log-level: info
+mode: Rule
+port: 7890
+proxies:
+    - cipher: aes-128-gcm
+      name: GOLDEN-INSERT-ONE
+      password: GOLDEN-INSERT-PASSWORD
+      port: 8388
+      server: 192.0.2.21
+      type: ss
+    - cipher: aes-128-gcm
+      name: "\U0001F7E2 GOLDEN-NODE-ONE"
+      password: GOLDEN-PASSWORD-ONE
+      port: 8388
+      server: 192.0.2.1
+      type: ss
+    - name: GOLDEN-NODE-TWO
+      password: GOLDEN-PASSWORD-TWO
+      port: 443
+      server: 198.51.100.2
+      sni: node.golden.invalid
+      type: trojan
+      udp: true
+    - alterId: 0
+      cipher: auto
+      name: GOLDEN-NODE-THREE
+      network: ""
+      port: 443
+      server: 203.0.113.3
+      tls: true
+      type: vmess
+      uuid: GOLDEN-UUID-THREE
+proxy-groups:
+    - name: GOLDEN-Proxy
+      proxies:
+        - GOLDEN-INSERT-ONE
+        - "\U0001F7E2 GOLDEN-NODE-ONE"
+        - GOLDEN-NODE-TWO
+        - GOLDEN-NODE-THREE
+      type: select
+    - interval: 300
+      name: GOLDEN-Auto
+      proxies:
+        - GOLDEN-INSERT-ONE
+        - "\U0001F7E2 GOLDEN-NODE-ONE"
+        - GOLDEN-NODE-TWO
+        - GOLDEN-NODE-THREE
+      type: url-test
+      url: http://www.gstatic.com/generate_204
+rules:
+    - GEOIP,CN,DIRECT,GOLDEN-Proxy
+    - DOMAIN-SUFFIX,golden.invalid,GOLDEN-Proxy
+    - MATCH,DIRECT
+socks-port: 7891

@@ -1,0 +1,22 @@
+proxies:
+  - name: GOLDEN-NODE-ONE
+    type: ss
+    server: 192.0.2.1
+    port: 8388
+    cipher: aes-128-gcm
+    password: GOLDEN-PASSWORD-ONE
+  - name: GOLDEN-NODE-TWO
+    type: trojan
+    server: 198.51.100.2
+    port: 443
+    password: GOLDEN-PASSWORD-TWO
+    sni: node.golden.invalid
+    udp: true
+  - name: GOLDEN-NODE-THREE
+    type: vmess
+    server: 203.0.113.3
+    port: 443
+    uuid: GOLDEN-UUID-THREE
+    alterId: 0
+    cipher: auto
+    tls: true
