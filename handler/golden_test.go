@@ -35,8 +35,8 @@ const (
 )
 
 var goldenRemoteFiles = map[string]string{
-	"subs.golden.test":    "remote/nodes.b64",
-	"configs.golden.test": "remote/config.ini",
+	"subs.golden.test/nodes":         "remote/nodes.b64",
+	"configs.golden.test/config.ini": "remote/config.ini",
 }
 
 var goldenProfiles = []struct {
@@ -96,7 +96,7 @@ func newGoldenRemote(t *testing.T) *goldenRemote {
 	t.Helper()
 	r := &goldenRemote{}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		file, ok := goldenRemoteFiles[req.Host]
+		file, ok := goldenRemoteFiles[req.Host+req.URL.Path]
 		if !ok {
 			http.NotFound(w, req)
 			return
@@ -118,7 +118,11 @@ func (r *goldenRemote) dial(ctx context.Context, network, addr string) (net.Conn
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := goldenRemoteFiles[host]; !ok {
+	served := false
+	for remote := range goldenRemoteFiles {
+		served = served || strings.HasPrefix(remote, host+"/")
+	}
+	if !served {
 		r.mu.Lock()
 		r.refused = append(r.refused, addr)
 		r.mu.Unlock()

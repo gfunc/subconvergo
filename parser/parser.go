@@ -44,6 +44,10 @@ type SubParser struct {
 	Tag       string
 	Group     string
 	UserAgent string
+	// AllowLocalFile permits URL to name a local file. Only server-defined
+	// sources may set it (a profile's url=, default_url, insert_url): a URL
+	// that arrives in a query string must never read the service's files.
+	AllowLocalFile bool
 }
 
 func (sp *SubParser) Parse() (*core.SubContent, error) {
@@ -72,22 +76,18 @@ func (sp *SubParser) Parse() (*core.SubContent, error) {
 		RawRules: make([]string, 0),
 	}
 
-	// Check if file exists locally
-	isFile := false
-	if strings.HasPrefix(sp.URL, "file://") {
-		isFile = true
-	} else {
+	isFile := strings.HasPrefix(sp.URL, "file://")
+	if !isFile && sp.AllowLocalFile {
 		if _, err := os.Stat(sp.URL); err == nil {
 			isFile = true
 		}
 	}
 
-	// In API mode (public deployment) request-controlled URLs must never
-	// resolve to local files: reject file:// URLs and bare local paths
-	// before any read happens. Non-API mode keeps local files as an
-	// explicit opt-in for trusted deployments.
 	if isFile && config.Global.Common.APIMode {
 		return nil, fmt.Errorf("local file subscriptions are not allowed in api_mode")
+	}
+	if isFile && !sp.AllowLocalFile {
+		return nil, fmt.Errorf("local file subscriptions are not allowed for request-supplied URLs")
 	}
 
 	if strings.HasPrefix(sp.URL, "https://t.me/") || strings.HasPrefix(sp.URL, "tg://") {

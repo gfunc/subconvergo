@@ -206,6 +206,45 @@ func TestFetcher_StatusError(t *testing.T) {
 	}
 }
 
+func TestFetcher_ErrorTextOmitsURLToken(t *testing.T) {
+	const token = "FETCHER-TOKEN-CANARY"
+
+	dialErr := errors.New("injected dial failure")
+	refusing := New(DefaultLimits(), WithDialContext(func(context.Context, string, string) (net.Conn, error) {
+		return nil, dialErr
+	}))
+
+	_, err := refusing.Get("http://example.com/nodes?token="+token, nil)
+	if !errors.Is(err, dialErr) || !strings.Contains(err.Error(), dialErr.Error()) {
+		t.Fatalf("transport error = %v, want the dial error behind it and its text", err)
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("the URL token reached the transport error text: %v", err)
+	}
+
+	_, err = refusing.Get("http://example.com/no%zzdes?token="+token, nil)
+	if err == nil || !strings.Contains(err.Error(), "fetcher: invalid URL") {
+		t.Fatalf("invalid URL error = %v, want the invalid-URL error", err)
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("the URL token reached the invalid-URL error text: %v", err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	f := New(DefaultLimits(), WithAllowedHosts("127.0.0.1", "::1"))
+	_, err = f.Get(srv.URL+"/nodes?token="+token, nil)
+	var he *HTTPStatusError
+	if !errors.As(err, &he) || he.StatusCode != http.StatusForbidden {
+		t.Fatalf("status error = %v, want *HTTPStatusError with 403", err)
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("the URL token reached the status error text: %v", err)
+	}
+}
+
 func TestFetcher_CustomDialContextSimulatesPublic(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, fetchTestMarker)

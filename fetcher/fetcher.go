@@ -84,7 +84,24 @@ type HTTPStatusError struct {
 }
 
 func (e *HTTPStatusError) Error() string {
-	return fmt.Sprintf("fetcher: GET %s: HTTP %d: %s", e.URL, e.StatusCode, e.Status)
+	return fmt.Sprintf("fetcher: GET %s: HTTP %d: %s", RedactURL(e.URL), e.StatusCode, e.Status)
+}
+
+type redactedError struct {
+	err     error
+	message string
+}
+
+func (e *redactedError) Error() string { return e.message }
+func (e *redactedError) Unwrap() error { return e.err }
+
+func redacted(err error) error {
+	// http.Client.Do returns only *url.Error.
+	ue, ok := err.(*url.Error)
+	if !ok {
+		return err
+	}
+	return &redactedError{err: err, message: fmt.Sprintf("%s %q: %v", ue.Op, RedactURL(ue.URL), ue.Err)}
 }
 
 // Limits holds the per-fetch resource bounds.
@@ -240,21 +257,21 @@ func DirectForConfig(maxAllowedDownloadSize int) *Fetcher {
 func (f *Fetcher) Get(rawURL string, headers map[string]string) ([]byte, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("fetcher: invalid URL %q: %w", rawURL, err)
+		return nil, fmt.Errorf("fetcher: invalid URL %q: %w", RedactURL(rawURL), redacted(err))
 	}
 	if err := f.validateURL(u); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("fetcher: invalid URL %q: %w", rawURL, err)
+		return nil, fmt.Errorf("fetcher: invalid URL %q: %w", RedactURL(rawURL), redacted(err))
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, redacted(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {

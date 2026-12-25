@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -35,11 +36,35 @@ import (
 type SubHandler struct{}
 
 const (
-	// maxSubSourceURLs caps the number of |-separated source URLs per /sub request.
-	maxSubSourceURLs = 32
-	// maxSubSourceURLLength bounds each source URL's length in bytes.
+	maxSubSourceURLs      = 32
 	maxSubSourceURLLength = 2048
 )
+
+type subSource struct {
+	URL         string
+	ServerOwned bool
+}
+
+type externalConfig struct {
+	Path        string
+	ServerOwned bool
+}
+
+func sourcesOf(urls []string, tmpl subSource) []subSource {
+	sources := make([]subSource, 0, len(urls))
+	for _, u := range urls {
+		tmpl.URL = u
+		sources = append(sources, tmpl)
+	}
+	return sources
+}
+
+func splitSources(joined string, tmpl subSource) []subSource {
+	if joined == "" {
+		return nil
+	}
+	return sourcesOf(strings.Split(joined, "|"), tmpl)
+}
 
 // NewSubHandler creates a new subscription handler
 func NewSubHandler() *SubHandler {
@@ -70,17 +95,14 @@ func (h *SubHandler) HandleSub(c *gin.Context) {
 		c.String(http.StatusBadRequest, "Invalid parameters: "+err.Error())
 		return
 	}
-	h.processSubRequest(c, &params)
+	h.processSubRequest(c, &params, splitSources(params.URL, subSource{}), externalConfig{Path: params.Config})
 }
 
-// processSubRequest processes /sub with parsed parameters
-func (h *SubHandler) processSubRequest(c *gin.Context, params *RequestParams) {
+func (h *SubHandler) processSubRequest(c *gin.Context, params *RequestParams, sources []subSource, extConfig externalConfig) {
 	target := params.Target
-	urlParam := params.URL
-	configParam := params.Config
 	uaParam := params.UserAgent
 
-	log.Printf("[handler.HandleSub] Request received: target=%s url=%s config=%s ua=%s client=%s %s", target, utils.RedactURL(urlParam), utils.RedactURLOrPath(configParam), uaParam, c.ClientIP(), utils.HeaderSummary(c.Request.Header))
+	log.Printf("[handler.HandleSub] Request received: target=%s sources=%d config=%s ua=%s client=%s %s", target, len(sources), utils.RedactURLOrPath(extConfig.Path), uaParam, c.ClientIP(), utils.HeaderSummary(c.Request.Header))
 
 	// Handle auto target detection
 	var clashNewName *bool
@@ -111,35 +133,14 @@ func (h *SubHandler) processSubRequest(c *gin.Context, params *RequestParams) {
 		target = "clash"
 	}
 
-	// Use default URL if empty and not in API mode
-	if urlParam == "" {
-		if !config.Global.Common.APIMode {
-			urlParam = strings.Join(config.Global.Common.DefaultURL, "|")
-		}
+	if len(sources) == 0 && !config.Global.Common.APIMode {
+		sources = sourcesOf(config.Global.Common.DefaultURL, subSource{ServerOwned: true})
 	}
 
-	if urlParam == "" {
+	if len(sources) == 0 {
 		c.String(http.StatusBadRequest, "Invalid request!")
 		return
 	}
-
-	// Bound the number and size of |-separated source URLs before any fetch.
-	sourceURLs := strings.Split(urlParam, "|")
-	if len(sourceURLs) > maxSubSourceURLs {
-		c.String(http.StatusBadRequest, fmt.Sprintf("Too many source URLs (max %d)", maxSubSourceURLs))
-		return
-	}
-	for _, u := range sourceURLs {
-		if len(u) > maxSubSourceURLLength {
-			c.String(http.StatusBadRequest, fmt.Sprintf("Source URL exceeds max length of %d", maxSubSourceURLLength))
-			return
-		}
-	}
-
-	// Note: gin has already URL-decoded the query parameters once. Do NOT
-	// unescape urlParam again here — a second decode turns percent-encoded
-	// bytes inside the subscription URL (e.g. name=%E4%BD%8F...) into raw
-	// UTF-8 on the wire, which strict frontends like Cloudflare reject.
 
 	// Reload config on request if enabled
 	if config.Global.Common.ReloadConfOnRequest {
@@ -148,38 +149,39 @@ func (h *SubHandler) processSubRequest(c *gin.Context, params *RequestParams) {
 		}
 	}
 
-	// Handle insert URLs first if enabled
-	var urlsToProcess []string
-	if config.Global.Common.EnableInsert && len(config.Global.Common.InsertURL) > 0 {
+	if config.Global.Common.EnableInsert {
+		inserted := sourcesOf(config.Global.Common.InsertURL, subSource{ServerOwned: true})
 		if config.Global.Common.PrependInsertURL {
-			urlsToProcess = append(urlsToProcess, config.Global.Common.InsertURL...)
+			sources = append(inserted, sources...)
+		} else {
+			sources = append(sources, inserted...)
 		}
 	}
 
-	// Add main URLs
-	urlsToProcess = append(urlsToProcess, sourceURLs...)
-
-	// Append insert URLs if needed
-	if config.Global.Common.EnableInsert && len(config.Global.Common.InsertURL) > 0 {
-		if !config.Global.Common.PrependInsertURL {
-			urlsToProcess = append(urlsToProcess, config.Global.Common.InsertURL...)
+	if len(sources) > maxSubSourceURLs {
+		c.String(http.StatusBadRequest, fmt.Sprintf("Too many source URLs (max %d)", maxSubSourceURLs))
+		return
+	}
+	for _, s := range sources {
+		if !s.ServerOwned && len(s.URL) > maxSubSourceURLLength {
+			c.String(http.StatusBadRequest, fmt.Sprintf("Source URL exceeds max length of %d", maxSubSourceURLLength))
+			return
 		}
 	}
-	log.Printf("[handler.HandleSub] target=%s urls=%d urlLen=%d config=%s client=%s", target, len(urlsToProcess), len(urlParam), utils.RedactURLOrPath(configParam), c.ClientIP())
+	log.Printf("[handler.HandleSub] target=%s sources=%d config=%s client=%s", target, len(sources), utils.RedactURLOrPath(extConfig.Path), c.ClientIP())
 
 	// Create request-scoped config initialized with global settings
 	reqConfig := *config.Global
 
 	// Load external config if specified
-	if configParam != "" {
-		// Load external config (can be URL or file path)
-		extConfig, err := h.loadExternalConfig(configParam)
+	if extConfig.Path != "" {
+		extSettings, err := h.loadExternalConfig(extConfig.Path, extConfig.ServerOwned)
 		if err != nil {
-			log.Printf("[handler.HandleSub] failed to load external config %s: %v", utils.RedactURLOrPath(configParam), err)
-		} else if extConfig != nil {
-			log.Printf("[handler.HandleSub] loaded external config %s", utils.RedactURLOrPath(configParam))
+			log.Printf("[handler.HandleSub] failed to load external config %s: %v", utils.RedactURLOrPath(extConfig.Path), err)
+		} else if extSettings != nil {
+			log.Printf("[handler.HandleSub] loaded external config %s", utils.RedactURLOrPath(extConfig.Path))
 			// Merge external config into request config
-			reqConfig.Merge(extConfig)
+			reqConfig.Merge(extSettings)
 		}
 	}
 
@@ -191,42 +193,42 @@ func (h *SubHandler) processSubRequest(c *gin.Context, params *RequestParams) {
 		ignoreSource = *params.IgnoreSource
 	}
 
-	// Parse subscription URLs (support multiple URLs separated by |)
 	var allProxies []pc.ProxyInterface
 	var otherProxyGroups []config.ProxyGroupConfig
 	var rawRules []string
-	for index, url := range urlsToProcess {
-		url = strings.TrimSpace(url)
+	for index, s := range sources {
+		url := strings.TrimSpace(s.URL)
 		if url == "" {
 			continue
 		}
 		sp := &parser.SubParser{
-			Index:     index,
-			URL:       url,
-			Proxy:     reqConfig.Common.ProxySubscription,
-			UserAgent: uaParam,
+			Index:          index,
+			URL:            url,
+			Proxy:          reqConfig.Common.ProxySubscription,
+			UserAgent:      uaParam,
+			AllowLocalFile: s.ServerOwned,
 		}
 		custom, err := sp.Parse()
-		if err == nil {
-			log.Printf("[handler.HandleSub] Parsed URL %s: %d proxies, %d groups, %d rules", utils.RedactURL(url), len(custom.Proxies), len(custom.Groups), len(custom.RawRules))
-			allProxies = append(allProxies, custom.Proxies...)
-			if !ignoreSource {
-				otherProxyGroups = append(otherProxyGroups, custom.Groups...)
-				rawRules = append(rawRules, custom.RawRules...)
+		if err != nil {
+			log.Printf("[handler.HandleSub] failed to parse subscription (index=%d url=%s): %v", index, utils.RedactURL(url), err)
+			if !reqConfig.Advanced.SkipFailedLinks {
+				c.String(http.StatusBadRequest, fmt.Sprintf("Failed to parse subscription (%s): %v", utils.RedactURL(url), err))
+				return
 			}
 			continue
-		} else if !reqConfig.Advanced.SkipFailedLinks {
-			c.String(http.StatusBadRequest, fmt.Sprintf("Failed to parse subscription (%s): %v", url, err))
-			return
-		} else {
-			log.Printf("[handler.HandleSub] failed to parse subscription (index=%d url=%s): %v", index, utils.RedactURL(url), err)
+		}
+		log.Printf("[handler.HandleSub] Parsed URL %s: %d proxies, %d groups, %d rules", utils.RedactURL(url), len(custom.Proxies), len(custom.Groups), len(custom.RawRules))
+		allProxies = append(allProxies, custom.Proxies...)
+		if !ignoreSource {
+			otherProxyGroups = append(otherProxyGroups, custom.Groups...)
+			rawRules = append(rawRules, custom.RawRules...)
 		}
 	}
 
-	log.Printf("[handler.HandleSub] Parsed %d proxies, %d groups from %d URLs", len(allProxies), len(reqConfig.ProxyGroups.CustomProxyGroups), len(urlsToProcess))
+	log.Printf("[handler.HandleSub] Parsed %d proxies, %d groups from %d URLs", len(allProxies), len(reqConfig.ProxyGroups.CustomProxyGroups), len(sources))
 
 	if len(allProxies) == 0 {
-		log.Printf("[handler.HandleSub] no valid proxies parsed from %d url(s)", len(urlsToProcess))
+		log.Printf("[handler.HandleSub] no valid proxies parsed from %d url(s)", len(sources))
 		c.String(http.StatusBadRequest, "No valid proxies found")
 		return
 	}
@@ -580,8 +582,7 @@ func setNestedValue(data map[string]interface{}, key string, value string) {
 	current[keys[len(keys)-1]] = value
 }
 
-// loadExternalConfig loads external configuration from URL or file
-func (h *SubHandler) loadExternalConfig(path string) (*config.Settings, error) {
+func (h *SubHandler) loadExternalConfig(path string, allowLocal bool) (*config.Settings, error) {
 	var data []byte
 
 	// Remote configs come from request-controlled URLs and are untrusted:
@@ -627,22 +628,27 @@ func (h *SubHandler) loadExternalConfig(path string) (*config.Settings, error) {
 			}
 		}
 	} else {
-		// resolve candidate paths
-		candidates := []string{path}
-		if !filepath.IsAbs(path) {
-			candidates = append(candidates, filepath.Join(config.GetBasePath(), path))
-			candidates = append(candidates, filepath.Join(config.GetBasePath(), "config", path))
+		if !allowLocal {
+			return nil, fmt.Errorf("local external config paths are not allowed for request-supplied config")
 		}
+		if filepath.IsAbs(path) {
+			return nil, fmt.Errorf("absolute external config paths are not allowed: %s", path)
+		}
+		roots := []string{config.GetConfigDir(), config.GetBasePath(), filepath.Join(config.GetBasePath(), "config")}
 		var readErr error
-		for _, p := range candidates {
-			if b, err := os.ReadFile(p); err == nil {
-				data = b
-				readErr = nil
-				break
-			} else {
-				log.Printf("[handler.loadExternalConfig] file read failed candidate=%s err=%v", p, err)
+		for _, root := range roots {
+			resolved, err := utils.ResolveUnderRoot(path, root)
+			if err != nil {
 				readErr = err
+				continue
 			}
+			b, err := os.ReadFile(resolved)
+			if err != nil {
+				readErr = err
+				continue
+			}
+			data = b
+			break
 		}
 		if data == nil {
 			log.Printf("[handler.loadExternalConfig] file candidates exhausted for path=%s lastErr=%v", path, readErr)
@@ -929,16 +935,15 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 		config.GetConfigDir(),
 	}
 
-	firstProfile, err := resolveProfilePath(profiles[0], profileRoots)
+	profilePath, err := resolveProfilePath(profiles[0], profileRoots)
+	if errors.Is(err, errProfileNotFound) {
+		c.String(http.StatusNotFound, "Profile not found")
+		return
+	}
 	if err != nil {
 		c.String(http.StatusBadRequest, fmt.Sprintf("Invalid profile name: %v", err))
 		return
 	}
-	if firstProfile == "" {
-		c.String(http.StatusNotFound, "Profile not found")
-		return
-	}
-	profilePath := firstProfile
 
 	// Parse first profile
 	// Load INI with custom options to preserve # in URLs
@@ -946,7 +951,8 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 		IgnoreInlineComment: true, // Don't treat # as inline comment
 	}, profilePath)
 	if err != nil {
-		c.String(http.StatusInternalServerError, fmt.Sprintf("Load profile failed! Reason: %v", err))
+		log.Printf("[handler.HandleGetProfile] failed to parse profile %s: %v", utils.RedactURLOrPath(profilePath), err)
+		c.String(http.StatusInternalServerError, "Load profile failed!")
 		return
 	}
 
@@ -985,11 +991,7 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 		}
 	}
 
-	// Merge URLs from all profiles
-	allURLs := []string{}
-	if urlVal, ok := contents["url"]; ok {
-		allURLs = append(allURLs, strings.Split(urlVal, "|")...)
-	}
+	sources := splitSources(contents["url"], subSource{ServerOwned: true})
 
 	// If multiple profiles, merge them
 	if len(profiles) > 1 {
@@ -997,7 +999,7 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 			profileName := profiles[i]
 
 			additionalPath, err := resolveProfilePath(profileName, profileRoots)
-			if err != nil || additionalPath == "" {
+			if err != nil {
 				continue
 			}
 
@@ -1010,23 +1012,12 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 
 			additionalSection := additionalCfg.Section("Profile")
 			if urlKey := additionalSection.Key("url"); urlKey != nil {
-				urlVal := urlKey.String()
-				if urlVal != "" {
-					allURLs = append(allURLs, strings.Split(urlVal, "|")...)
-				}
+				sources = append(sources, splitSources(urlKey.String(), subSource{ServerOwned: true})...)
 			}
 		}
 	}
 
-	// Merge URLs passed via query parameter with profile URLs
-	if queryURL := c.Query("url"); queryURL != "" {
-		allURLs = append(allURLs, strings.Split(queryURL, "|")...)
-	}
-
-	// Update URL in contents
-	if len(allURLs) > 0 {
-		contents["url"] = strings.Join(allURLs, "|")
-	}
+	sources = append(sources, splitSources(c.Query("url"), subSource{})...)
 
 	// Merge rename, exclude, include from all profiles
 	allRenames := []string{}
@@ -1049,7 +1040,7 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 			profileName := profiles[i]
 
 			additionalPath, err := resolveProfilePath(profileName, profileRoots)
-			if err != nil || additionalPath == "" {
+			if err != nil {
 				continue
 			}
 
@@ -1108,6 +1099,9 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 	// Add token
 	contents["token"] = token
 
+	_, profileHasConfig := contents["config"]
+	extConfig := externalConfig{Path: contents["config"], ServerOwned: profileHasConfig && c.Query("config") == ""}
+
 	// Build merged params
 	paramsMap := make(map[string]string)
 	for key, value := range contents {
@@ -1117,7 +1111,6 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 	// Convert map to RequestParams
 	params := &RequestParams{
 		Target:    paramsMap["target"],
-		URL:       paramsMap["url"],
 		Config:    paramsMap["config"],
 		UserAgent: paramsMap["ua"],
 		Group:     paramsMap["group"],
@@ -1152,7 +1145,7 @@ func (h *SubHandler) HandleGetProfile(c *gin.Context) {
 	}
 
 	// Forward to /sub handler
-	h.processSubRequest(c, params)
+	h.processSubRequest(c, params, sources, extConfig)
 }
 
 // HandleSurge2Clash processes /surge2clash endpoint
@@ -1165,7 +1158,7 @@ func (h *SubHandler) HandleSurge2Clash(c *gin.Context) {
 	}
 	// Force target to clash
 	params.Target = "clash"
-	h.processSubRequest(c, &params)
+	h.processSubRequest(c, &params, splitSources(params.URL, subSource{}), externalConfig{Path: params.Config})
 }
 
 // HandleFlushCache processes /flushcache endpoint
@@ -1190,12 +1183,10 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+var errProfileNotFound = errors.New("profile not found")
+
 // resolveProfilePath validates a profile name and returns the path to the
 // profile file under one of the candidate roots.
-//
-// If name contains a path separator it is treated as a relative path and
-// resolved directly under each root (with an optional .ini suffix). Otherwise
-// it is treated as a bare profile name and resolved to <root>/profiles/<name>.ini.
 func resolveProfilePath(name string, candidateRoots []string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("empty profile name")
@@ -1203,6 +1194,9 @@ func resolveProfilePath(name string, candidateRoots []string) (string, error) {
 
 	// Relative profile path (e.g. "profiles/gfunc.ini").
 	if strings.ContainsRune(name, '/') || strings.ContainsRune(name, '\\') {
+		if !strings.HasPrefix(name, "profiles/") || !strings.HasSuffix(name, ".ini") {
+			return "", errProfileNotFound
+		}
 		for _, root := range candidateRoots {
 			for _, tryName := range []string{name, name + ".ini"} {
 				resolved, err := utils.ResolveUnderRoot(tryName, root)
@@ -1214,7 +1208,7 @@ func resolveProfilePath(name string, candidateRoots []string) (string, error) {
 				}
 			}
 		}
-		return "", nil // not found, but not an error
+		return "", errProfileNotFound
 	}
 
 	// Bare profile name: look in <root>/profiles/<name>.ini.
@@ -1229,7 +1223,7 @@ func resolveProfilePath(name string, candidateRoots []string) (string, error) {
 			return resolved, nil
 		}
 	}
-	return "", nil // not found, but not an error
+	return "", errProfileNotFound
 }
 
 // applyFilters applies include/exclude filters to proxies

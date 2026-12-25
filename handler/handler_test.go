@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -157,7 +158,7 @@ func TestRenderTemplateFunc(t *testing.T) {
 
 func TestLoadExternalConfigFunc(t *testing.T) {
 	h := NewSubHandler()
-	cfg, err := h.loadExternalConfig("nonexistent.ini")
+	cfg, err := h.loadExternalConfig("nonexistent.ini", true)
 	if err == nil || cfg != nil {
 		t.Error("expected error for nonexistent external config")
 	}
@@ -182,7 +183,7 @@ func TestLoadExternalConfig_YAMLRemote(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ecfg, err := h.loadExternalConfig(srv.URL)
+	ecfg, err := h.loadExternalConfig(srv.URL, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -195,9 +196,11 @@ func TestLoadExternalConfig_YAMLRemote(t *testing.T) {
 }
 
 func TestLoadExternalConfig_LocalTOML(t *testing.T) {
+	saveGlobal(t)
 	h := NewSubHandler()
 	dir := t.TempDir()
 	cache.Init(dir) // Initialize cache for test
+	config.Global.Common.BasePath = dir
 
 	content := []byte(`
 [[custom_groups]]
@@ -209,11 +212,10 @@ rule = [".*"]
 group = "Auto"
 ruleset = "rules/custom_test_rules.list"
 `)
-	fp := filepath.Join(dir, "ext.toml")
-	if err := os.WriteFile(fp, content, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ext.toml"), content, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ecfg, err := h.loadExternalConfig(fp)
+	ecfg, err := h.loadExternalConfig("ext.toml", true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -469,6 +471,7 @@ func TestHandleGetProfileWithName(t *testing.T) {
 }
 
 func TestProcessSubRequest_ExternalConfigRuleBaseLeakBlocked(t *testing.T) {
+	saveGlobal(t)
 	cache.Init(t.TempDir())
 	gin.SetMode(gin.TestMode)
 	h := NewSubHandler()
@@ -482,13 +485,12 @@ func TestProcessSubRequest_ExternalConfigRuleBaseLeakBlocked(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Remove(secretPath) })
 
-	// External config overrides clash_rule_base to point at the secret file
-	extCfg := filepath.Join(dir, "ext.yml")
 	content := []byte(fmt.Sprintf("common:\n  clash_rule_base: %s\n", secretPath))
-	if err := os.WriteFile(extCfg, content, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ext.yml"), content, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
+	config.Global.Common.BasePath = dir
 	config.Global.Common.APIMode = true
 	config.Global.Common.APIAccessToken = ""
 	config.Global.Common.ClashRuleBase = ""
@@ -499,9 +501,7 @@ func TestProcessSubRequest_ExternalConfigRuleBaseLeakBlocked(t *testing.T) {
 
 	h.processSubRequest(c, &RequestParams{
 		Target: "clash",
-		URL:    "ss://YWVzLTEyOC1nY206dGVzdA==@1.2.3.4:8388#test",
-		Config: extCfg,
-	})
+	}, splitSources("ss://YWVzLTEyOC1nY206dGVzdA==@1.2.3.4:8388#test", subSource{}), externalConfig{Path: "ext.yml", ServerOwned: true})
 
 	if w.Code == http.StatusOK {
 		t.Fatalf("external config must not be able to read arbitrary rule base, got 200")
@@ -599,6 +599,12 @@ func TestResolveProfilePath_FallsBackToConfigDir(t *testing.T) {
 	if resolved != profilePath {
 		t.Fatalf("expected profile at %s, got %s", profilePath, resolved)
 	}
+	if _, err := resolveProfilePath("missing", []string{baseDir, dir}); !errors.Is(err, errProfileNotFound) {
+		t.Fatalf("a missing profile must report errProfileNotFound, got %v", err)
+	}
+	if _, err := resolveProfilePath("", []string{baseDir, dir}); err == nil || errors.Is(err, errProfileNotFound) {
+		t.Fatalf("an empty name must report an error other than errProfileNotFound, got %v", err)
+	}
 }
 
 func TestResolveProfilePath_RelativePath(t *testing.T) {
@@ -619,6 +625,9 @@ func TestResolveProfilePath_RelativePath(t *testing.T) {
 	}
 	if resolved != profilePath {
 		t.Fatalf("expected profile at %s, got %s", profilePath, resolved)
+	}
+	if _, err := resolveProfilePath("resources/nodes.yaml", []string{dir}); !errors.Is(err, errProfileNotFound) {
+		t.Fatalf("a name outside profiles/*.ini must report errProfileNotFound, got %v", err)
 	}
 }
 
@@ -644,6 +653,9 @@ func TestResolveProfilePath_RelativePathUnderBasePath(t *testing.T) {
 	}
 	if resolved != profilePath {
 		t.Fatalf("expected profile at %s, got %s", profilePath, resolved)
+	}
+	if _, err := resolveProfilePath("profiles/missing.ini", []string{baseDir, dir}); !errors.Is(err, errProfileNotFound) {
+		t.Fatalf("a profile path no root holds must report errProfileNotFound, got %v", err)
 	}
 }
 
