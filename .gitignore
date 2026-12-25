@@ -15,4 +15,7 @@ tests/results
 
 subconvergo
 **__pycache__
-**cache
+.pytest_cache
+/tests/base/cache
+/base/cache
+/base/base/cache
