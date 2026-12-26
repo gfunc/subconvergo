@@ -66,6 +66,16 @@ func (p *SnellParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	if v := q.Get("version"); v != "" {
 		proxy.Version, _ = strconv.Atoi(v)
 	}
+	proxy.UserKey = q.Get("userkey")
+	proxy.Mode = q.Get("mode")
+	switch v := q.Get("reuse"); v {
+	case "true", "1":
+		b := true
+		proxy.Reuse = &b
+	case "false", "0":
+		b := false
+		proxy.Reuse = &b
+	}
 
 	proxy.Remark = utils.UrlDecode(u.Fragment)
 	if proxy.Remark == "" {
@@ -158,6 +168,9 @@ func (p *SnellParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 		Version:   version,
 		Obfs:      obfs,
 		ObfsParam: obfsHost,
+		UserKey:   utils.GetStringField(config, "userkey"),
+		Mode:      utils.GetStringField(config, "mode"),
+		Reuse:     utils.GetBoolPtrField(config, "reuse"),
 	}
 	snell.UDP = utils.GetBoolPtrField(config, "udp")
 	snell.TFO = utils.GetBoolPtrField(config, "tfo")

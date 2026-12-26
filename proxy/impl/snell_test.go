@@ -1,11 +1,14 @@
 package impl
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/gfunc/subconvergo/config"
 	"github.com/gfunc/subconvergo/proxy/core"
 	"github.com/gfunc/subconvergo/utils"
+	mihomoAdapter "github.com/metacubex/mihomo/adapter"
+	"github.com/metacubex/mihomo/constant"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -110,4 +113,53 @@ func TestSnellProxy_ToClashConfig_GlobalOverrides(t *testing.T) {
 	assert.Equal(t, true, clashConfig["tfo"])
 	assert.Equal(t, true, clashConfig["skip-cert-verify"])
 	assert.Nil(t, clashConfig["tls13"])
+}
+
+func TestSnellProxy_ToClashConfig_Versions1To6AcceptedByMihomo(t *testing.T) {
+	udpFalse := false
+	udpTrue := true
+	cases := []struct {
+		version int
+		udp     *bool
+	}{
+		{version: 1, udp: &udpFalse},
+		{version: 2, udp: &udpFalse},
+		{version: 3, udp: &udpTrue},
+		{version: 4, udp: &udpTrue},
+		{version: 5, udp: &udpTrue},
+		{version: 6, udp: &udpTrue},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("v%d", tc.version), func(t *testing.T) {
+			p := &SnellProxy{
+				BaseProxy: core.BaseProxy{
+					Type:   "snell",
+					Remark: fmt.Sprintf("snell-v%d", tc.version),
+					Server: "1.2.3.4",
+					Port:   8080,
+					UDP:    tc.udp,
+				},
+				Psk:     "snell-psk-123456",
+				Version: tc.version,
+			}
+			clashConfig, err := p.ToClashConfig(&config.ProxySetting{})
+			assert.NoError(t, err)
+			assert.Equal(t, tc.version, clashConfig["version"])
+			parsed, err := mihomoAdapter.ParseProxy(clashConfig)
+			assert.NoError(t, err)
+			if err == nil {
+				assert.Equal(t, constant.Snell, parsed.Type())
+			}
+		})
+	}
+
+	for _, invalid := range []int{-1, 7} {
+		p := &SnellProxy{
+			BaseProxy: core.BaseProxy{Type: "snell", Remark: "bad", Server: "1.2.3.4", Port: 8080},
+			Psk:       "snell-psk-123456",
+			Version:   invalid,
+		}
+		_, err := p.ToClashConfig(&config.ProxySetting{})
+		assert.Error(t, err)
+	}
 }
