@@ -75,13 +75,6 @@ func (p *SnellProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 	if p.Reuse != nil {
 		options["reuse"] = *p.Reuse
 	}
-	if p.Obfs != "" {
-		options["obfs-opts"] = map[string]interface{}{
-			"mode": p.Obfs,
-			"host": p.ObfsParam,
-		}
-	}
-
 	var udp, tfo, scv *bool
 	udp = p.UDP
 	tfo = p.TFO
@@ -99,14 +92,22 @@ func (p *SnellProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 		}
 	}
 
+	if p.Obfs != "" {
+		obfsOpts := map[string]interface{}{
+			"mode": p.Obfs,
+			"host": p.ObfsParam,
+		}
+		if (p.Obfs == "shadow-tls" || p.Obfs == "restls") && scv != nil {
+			obfsOpts["skip-cert-verify"] = *scv
+		}
+		options["obfs-opts"] = obfsOpts
+	}
+
 	if udp != nil {
 		options["udp"] = *udp
 	}
 	if tfo != nil {
 		options["tfo"] = *tfo
-	}
-	if scv != nil {
-		options["skip-cert-verify"] = *scv
 	}
 
 	if p.UnderlyingProxy != "" {

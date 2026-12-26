@@ -64,7 +64,11 @@ func (p *SnellParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	proxy.Obfs = q.Get("obfs")
 	proxy.ObfsParam = q.Get("obfs-host")
 	if v := q.Get("version"); v != "" {
-		proxy.Version, _ = strconv.Atoi(v)
+		ver, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, fmt.Errorf("snell: invalid version %q", v)
+		}
+		proxy.Version = ver
 	}
 	proxy.UserKey = q.Get("userkey")
 	proxy.Mode = q.Get("mode")
@@ -75,6 +79,9 @@ func (p *SnellParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	case "false", "0":
 		b := false
 		proxy.Reuse = &b
+	case "":
+	default:
+		return nil, fmt.Errorf("snell: invalid reuse value %q", v)
 	}
 
 	proxy.Remark = utils.UrlDecode(u.Fragment)
@@ -83,7 +90,7 @@ func (p *SnellParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	}
 	proxy.Group = core.SNELL_DEFAULT_GROUP
 
-	return utils.ToMihomoProxy(proxy)
+	return toValidatedMihomoProxy(proxy)
 }
 
 // ParseSurge parses a Surge config string
@@ -175,7 +182,10 @@ func (p *SnellParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 	snell.UDP = utils.GetBoolPtrField(config, "udp")
 	snell.TFO = utils.GetBoolPtrField(config, "tfo")
 	snell.SCV = utils.GetBoolPtrField(config, "skip-cert-verify")
+	if snell.SCV == nil {
+		snell.SCV = utils.GetBoolPtrField(obfsOpts, "skip-cert-verify")
+	}
 	snell.TLS13 = utils.GetBoolPtrField(config, "tls13")
 
-	return utils.ToMihomoProxy(snell)
+	return toValidatedMihomoProxy(snell)
 }
