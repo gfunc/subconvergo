@@ -57,3 +57,42 @@ func TestAnyTLSParser_Parse(t *testing.T) {
 	_, err = parser.ParseSingle(link)
 	assert.Error(t, err)
 }
+
+func TestAnyTLSParser_ParseClash(t *testing.T) {
+	parser := &AnyTLSParser{}
+	for _, alpnIn := range []interface{}{
+		[]string{"h2", "http/1.1"},
+		[]interface{}{"h2", "http/1.1"},
+	} {
+		in := map[string]interface{}{
+			"type":                        "anytls",
+			"name":                        "at-clash",
+			"server":                      "at.example.com",
+			"port":                        8443,
+			"password":                    "pw",
+			"sni":                         "sni.example.com",
+			"alpn":                        alpnIn,
+			"udp":                         true,
+			"idle-session-check-interval": 20,
+			"idle-session-timeout":        50,
+			"min-idle-session":            2,
+		}
+		p, err := parser.ParseClash(in)
+		assert.NoError(t, err)
+		mp, ok := p.(*impl.MihomoProxy)
+		assert.True(t, ok)
+		if ok {
+			at, ok := mp.ProxyInterface.(*impl.AnyTLSProxy)
+			assert.True(t, ok)
+			if ok {
+				assert.Equal(t, []string{"h2", "http/1.1"}, at.Alpn)
+				assert.Equal(t, 20, at.IdleSessionCheckInterval)
+				assert.Equal(t, 50, at.IdleSessionTimeout)
+				assert.Equal(t, 2, at.MinIdleSession)
+			}
+		}
+		m := clashConfigOf(t, p)
+		assert.Equal(t, true, m["udp"])
+		assert.Equal(t, "sni.example.com", m["sni"])
+	}
+}

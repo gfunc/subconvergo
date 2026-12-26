@@ -34,6 +34,7 @@ func (p *AnyTLSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	var alpn []string
 	var idleSessionCheckInterval, idleSessionTimeout, minIdleSession int
 	var tfo, allowInsecure bool
+	var udp *bool
 
 	// Handle remark
 	if idx := strings.LastIndex(line, "#"); idx != -1 {
@@ -60,6 +61,11 @@ func (p *AnyTLSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		}
 		if params.Get("insecure") == "1" || params.Get("insecure") == "true" {
 			allowInsecure = true
+		}
+		if v := params.Get("udp"); v != "" {
+			if b, err := strconv.ParseBool(v); err == nil {
+				udp = &b
+			}
 		}
 
 		idleSessionCheckInterval, _ = strconv.Atoi(params.Get("idle_session_check_interval"))
@@ -98,6 +104,7 @@ func (p *AnyTLSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 			Server: server,
 			Port:   port,
 			Group:  core.ANYTLS_DEFAULT_GROUP,
+			UDP:    udp,
 			TFO:    &tfo,
 			SCV:    &allowInsecure,
 		},
@@ -110,4 +117,38 @@ func (p *AnyTLSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		MinIdleSession:           minIdleSession,
 	}
 	return utils.ToMihomoProxy(pObj)
+}
+
+func (p *AnyTLSParser) ParseClash(config map[string]interface{}) (core.ParsableProxy, error) {
+	at := &impl.AnyTLSProxy{
+		BaseProxy: core.BaseProxy{
+			Type:   "anytls",
+			Server: utils.GetStringField(config, "server"),
+			Port:   utils.GetIntField(config, "port"),
+			Remark: utils.GetStringField(config, "name"),
+			UDP:    utils.GetBoolPtrField(config, "udp"),
+			TFO:    utils.GetBoolPtrField(config, "tfo"),
+			SCV:    utils.GetBoolPtrField(config, "skip-cert-verify"),
+			TLS13:  utils.GetBoolPtrField(config, "tls13"),
+		},
+		Password:                 utils.GetStringField(config, "password"),
+		SNI:                      utils.GetStringField(config, "sni"),
+		Fingerprint:              utils.GetStringField(config, "fingerprint"),
+		IdleSessionCheckInterval: utils.GetIntField(config, "idle-session-check-interval"),
+		IdleSessionTimeout:       utils.GetIntField(config, "idle-session-timeout"),
+		MinIdleSession:           utils.GetIntField(config, "min-idle-session"),
+	}
+
+	switch alpn := config["alpn"].(type) {
+	case []string:
+		at.Alpn = append([]string(nil), alpn...)
+	case []interface{}:
+		for _, item := range alpn {
+			if s, ok := item.(string); ok {
+				at.Alpn = append(at.Alpn, s)
+			}
+		}
+	}
+
+	return utils.ToMihomoProxy(at)
 }
