@@ -46,11 +46,9 @@ func ParseProxy(line string) (core.ParsableProxy, error) {
 	if strings.HasPrefix(line, "anytls://") {
 		return (&AnyTLSParser{}).ParseSingle(line)
 	}
-	// Naive
 	if strings.HasPrefix(line, "naive+https://") || strings.HasPrefix(line, "naive+quic://") || strings.HasPrefix(line, "naive+http://") {
 		return (&NaiveParser{}).ParseSingle(line)
 	}
-	// Mieru
 	if strings.HasPrefix(line, "mierus://") {
 		return (&MieruParser{}).ParseSingle(line)
 	}

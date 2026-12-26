@@ -290,7 +290,7 @@ func SanitizeProxy(pObj core.ParsableProxy) {
 
 // pemFields are proxy option keys whose value must keep line breaks: PEM/key
 // material or newline-separated header lists (extra-headers). Only the newline
-// is preserved for these keys — every other control character including '\r' is
+// is preserved for these keys. Every other control character including '\r' is
 // removed, and every other field still goes through SanitizeScalarField.
 var pemFields = map[string]bool{
 	"certificate":    true,
