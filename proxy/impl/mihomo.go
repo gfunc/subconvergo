@@ -18,19 +18,23 @@ type MihomoProxy struct {
 	Options map[string]interface{} `yaml:"-" json:"-"`
 }
 
-// noTLSTransports lists proxy types without skip-cert-verify/tls13 fields in
-// mihomo. naive terminates TLS but only accepts a custom CA bundle (`ca`).
-var noTLSTransports = map[string]bool{
-	"wireguard": true,
-	"socks5":    true,
-	"ssh":       true,
-	"mieru":     true,
-	"sudoku":    true,
-	"naive":     true,
+var noTLSOverrides = map[string]bool{
+	"wireguard":  true,
+	"socks5":     true,
+	"ssh":        true,
+	"mieru":      true,
+	"sudoku":     true,
+	"naive":      true,
+	"easytier":   true,
+	"tailscale":  true,
+	"zerotier":   true,
+	"openvpn":    true,
+	"shadowquic": true,
+	"snell":      true,
 }
 
-func supportsTLS(proxyType string) bool {
-	return !noTLSTransports[proxyType]
+func tlsDefaultsAllowed(proxyType string) bool {
+	return !noTLSOverrides[proxyType]
 }
 
 func (m *MihomoProxy) ToSingleConfig(opts *config.ProxySetting) (string, error) {
@@ -65,10 +69,10 @@ func (m *MihomoProxy) ToClashConfig(opts *config.ProxySetting) (map[string]inter
 			if _, ok := merged["tfo"]; !ok && opts.TFO != nil {
 				merged["tfo"] = *opts.TFO
 			}
-			if _, ok := merged["skip-cert-verify"]; !ok && opts.SCV != nil && supportsTLS(m.GetType()) {
+			if _, ok := merged["skip-cert-verify"]; !ok && opts.SCV != nil && tlsDefaultsAllowed(m.GetType()) {
 				merged["skip-cert-verify"] = *opts.SCV
 			}
-			if _, ok := merged["tls13"]; !ok && opts.TLS13 != nil && supportsTLS(m.GetType()) {
+			if _, ok := merged["tls13"]; !ok && opts.TLS13 != nil && tlsDefaultsAllowed(m.GetType()) {
 				merged["tls13"] = *opts.TLS13
 			}
 		}
@@ -88,17 +92,42 @@ func (m *MihomoProxy) ToClashConfig(opts *config.ProxySetting) (map[string]inter
 	return options, nil
 }
 
+func asAnyMap(v interface{}) (map[string]any, bool) {
+	switch m := v.(type) {
+	case map[string]any:
+		return m, true
+	case map[string]string:
+		out := make(map[string]any, len(m))
+		for k, val := range m {
+			out[k] = val
+		}
+		return out, true
+	case map[string][]string:
+		out := make(map[string]any, len(m))
+		for k, val := range m {
+			cp := make([]string, len(val))
+			copy(cp, val)
+			out[k] = cp
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
 func mergeProxyOptionMaps(base, override map[string]any) map[string]any {
 	merged := make(map[string]any, len(base)+len(override))
 	for k, v := range base {
 		merged[k] = cloneProxyOptionValue(v)
 	}
 	for k, v := range override {
-		if ov, ok := v.(map[string]any); ok {
-			if bv, ok := merged[k].(map[string]any); ok {
+		if ov, ok := asAnyMap(v); ok {
+			if bv, ok := asAnyMap(merged[k]); ok {
 				merged[k] = mergeProxyOptionMaps(bv, ov)
-				continue
+			} else {
+				merged[k] = mergeProxyOptionMaps(nil, ov)
 			}
+			continue
 		}
 		merged[k] = cloneProxyOptionValue(v)
 	}
@@ -115,6 +144,18 @@ func cloneProxyOptionValue(v interface{}) interface{} {
 			out[k] = item
 		}
 		return out
+	case map[string][]string:
+		out := make(map[string][]string, len(val))
+		for k, item := range val {
+			cp := make([]string, len(item))
+			copy(cp, item)
+			out[k] = cp
+		}
+		return out
+	case []string:
+		out := make([]string, len(val))
+		copy(out, val)
+		return out
 	case []interface{}:
 		out := make([]interface{}, len(val))
 		for i, item := range val {
@@ -128,8 +169,7 @@ func cloneProxyOptionValue(v interface{}) interface{} {
 
 func (m *MihomoProxy) proxyOptions() (map[string]interface{}, error) {
 	if m.Options != nil {
-		m.Options["name"] = m.GetRemark()
-		return m.Options, nil
+		return mergeProxyOptionMaps(m.Options, map[string]any{"name": m.GetRemark()}), nil
 	}
 	// Fallback to marshalling the Clash proxy
 	b, err := m.Clash.MarshalJSON()

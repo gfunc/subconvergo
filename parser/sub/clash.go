@@ -196,7 +196,7 @@ func ParseMihomoProxy(protocol, content string) (*impl.MihomoProxy, error) {
 	}
 	options := make(map[string]any)
 	if err := yaml.Unmarshal(decoded, &options); err != nil {
-		return nil, fmt.Errorf("failed to parse clash proxy: %s://%s, %w", protocol, content, err)
+		return nil, fmt.Errorf("failed to parse %s proxy content: %w", protocol, err)
 	}
 	if _, ok := options["type"]; !ok {
 		options["type"] = protocol

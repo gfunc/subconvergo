@@ -313,5 +313,5 @@ func ParseProxy(line string) (proxyCore.ParsableProxy, error) {
 	protocol := line[:idx]
 	// The line embeds proxy credentials; log only scheme + correlation hash.
 	log.Printf("[parser.ParseProxy] unsupported native proxy protocol=%s line=%s", protocol, utils.RedactURL(line))
-	return sub.ParseMihomoProxy(protocol, line[idx:])
+	return sub.ParseMihomoProxy(protocol, line[idx+3:])
 }

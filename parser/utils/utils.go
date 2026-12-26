@@ -25,7 +25,7 @@ func ToMihomoProxyFromClash(pObj core.ParsableProxy, config map[string]interface
 	// line-oriented output.
 	SanitizeProxy(pObj)
 	for k, v := range config {
-		if IsPemField(k) {
+		if isNewlinePreservingField(k) {
 			if str, ok := v.(string); ok {
 				config[k] = SanitizePemField(str)
 				continue
@@ -72,7 +72,7 @@ func ToMihomoProxyWithSetting(pObj core.ParsableProxy, config *config.ProxySetti
 
 		mihomoProxy, err := adapter.ParseProxy(option)
 		if err != nil {
-			log.Printf("[toMihomoProxy] Converted proxy: %+v to Mihomo format: %+v, err: %v", pObj, mihomoProxy, err)
+			log.Printf("[toMihomoProxy] Failed to parse proxy type %s with mihomo adapter: %v", pObj.GetType(), err)
 			return pObj, nil
 		} else {
 			return &impl.MihomoProxy{
@@ -274,7 +274,7 @@ func SanitizeProxy(pObj core.ParsableProxy) {
 		}
 		if mp.Options != nil {
 			for k, v := range mp.Options {
-				if IsPemField(k) {
+				if isNewlinePreservingField(k) {
 					if str, ok := v.(string); ok {
 						mp.Options[k] = SanitizePemField(str)
 						continue
@@ -288,25 +288,32 @@ func SanitizeProxy(pObj core.ParsableProxy) {
 	sanitizeProxyValue(reflect.ValueOf(pObj))
 }
 
-// pemFields are proxy option keys whose value must keep line breaks: PEM/key
-// material or newline-separated header lists (extra-headers). Only the newline
-// is preserved for these keys. Every other control character including '\r' is
-// removed, and every other field still goes through SanitizeScalarField.
 var pemFields = map[string]bool{
 	"certificate":    true,
 	"private-key":    true,
 	"ca":             true,
 	"public-key":     true,
 	"pre-shared-key": true,
-	"extra-headers":  true,
+	"cert":           true,
+	"key":            true,
+	"tls-auth":       true,
+	"tls-crypt":      true,
+	"tls-crypt-v2":   true,
 }
 
-// IsPemField reports whether the option key holds PEM/key material that must
-// keep its line breaks.
+var newlinePreservingFields = map[string]bool{
+	"extra-headers": true,
+}
+
+func isNewlinePreservingField(key string) bool {
+	return pemFields[key] || newlinePreservingFields[key]
+}
+
+// IsPemField reports whether the option key holds PEM or OpenVPN key material.
 func IsPemField(key string) bool { return pemFields[key] }
 
-// SanitizePemField keeps '\n' (needed by PEM) and strips every other control
-// character, including '\r' and NUL.
+// SanitizePemField keeps '\n' and strips every other control character,
+// including '\r' and NUL.
 func SanitizePemField(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\n' {
@@ -325,10 +332,6 @@ func sanitizeProxyValue(v reflect.Value) {
 	}
 }
 
-// pemFieldName reports whether a struct field is PEM/key material. The
-// check uses the yaml/json tag name so it covers the typed proxy structs
-// (e.g. VLESSProxy.Certificate tagged `certificate`) the same way the
-// Options map is covered.
 func pemFieldName(sf reflect.StructField) bool {
 	tag := sf.Tag.Get("yaml")
 	if i := strings.Index(tag, ","); i >= 0 {
@@ -343,12 +346,10 @@ func pemFieldName(sf reflect.StructField) bool {
 	if tag == "" || tag == "-" {
 		tag = sf.Name
 	}
-	// struct fields use snake_case tags (private_key_pem); normalise both
-	// spellings so the whitelist matches either form.
-	if IsPemField(tag) {
+	if isNewlinePreservingField(tag) {
 		return true
 	}
-	return IsPemField(strings.ReplaceAll(tag, "_", "-")) || isPemStructName(sf.Name)
+	return isNewlinePreservingField(strings.ReplaceAll(tag, "_", "-")) || isPemStructName(sf.Name)
 }
 
 var pemStructNames = map[string]bool{
