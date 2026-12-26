@@ -162,14 +162,14 @@ func (p *NaiveParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 	return toValidatedMihomoProxy(np)
 }
 
-func toValidatedMihomoProxy(np *impl.NaiveProxy) (core.ParsableProxy, error) {
-	res, err := utils.ToMihomoProxy(np)
+func toValidatedMihomoProxy(p core.ParsableProxy) (core.ParsableProxy, error) {
+	res, err := utils.ToMihomoProxy(p)
 	if err != nil {
 		return nil, err
 	}
 	mp, ok := res.(*impl.MihomoProxy)
 	if !ok {
-		return nil, fmt.Errorf("naive: proxy options rejected by mihomo")
+		return nil, fmt.Errorf("proxy options rejected by mihomo")
 	}
 	return mp, nil
 }

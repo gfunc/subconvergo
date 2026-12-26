@@ -81,6 +81,7 @@
 | AnyTLS | ✅ | Full TLS-based proxy support |
 | Snell | ✅ | v1–v6, v6 `userkey`/`mode`/`reuse`; Link, Surge, and Clash format parsing |
 | Naive | ✅ | Clash mihomo (`https`/`quic`/`http`, UoT, `ech-opts`, `ca`, `extra-headers`); `naive+https://`/`naive+quic://`/`naive+http://` links; sing-box output for `https`/`quic` (no `insecure`/`alpn`, cleartext `http` unsupported) |
+| Mieru | ✅ | Clash mihomo (`port` XOR `port-range`, `TCP`/`UDP`, multiplexing/handshake/traffic-pattern); official `mierus://` links (single port binding per link); skipped for sing-box (no mieru outbound) |
 | WireGuard | ✅ | Surge and Clash format parsing (no standalone link) |
 | SOCKS5 | ✅ | Link, Surge, and Telegram format parsing |
 | HTTP/HTTPS | ✅ | Link, Surge, and Telegram format parsing |
@@ -191,7 +192,7 @@ Note: Several parameters from the C++ version (`emoji`, `add_emoji`, `remove_emo
 All configuration settings from C++ subconverter are implemented, including aliases, templates, insert URLs, emoji/rename rules, and more.
 
 ### Protocol Support: **100%**
-All 13 proxy protocols fully supported — SS, SSR, VMess, VLESS, Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, Snell, WireGuard, SOCKS5, HTTP.
+All 15 proxy protocols supported — SS, SSR, VMess, VLESS, Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, Naive, Mieru, Snell, WireGuard, SOCKS5, HTTP. Per-target support varies (for example Mieru has no sing-box outbound and Naive/Mieru have no `skip-cert-verify` in mihomo); see the per-protocol table above.
 
 ### Output Formats: **100%**
 All common client formats supported (Clash, Surge, QuanX, Loon, sing-box, single links).
