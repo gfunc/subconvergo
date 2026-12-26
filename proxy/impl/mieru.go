@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,12 +19,14 @@ type MieruProxy struct {
 	Multiplexing   string `yaml:"multiplexing" json:"multiplexing"`
 	HandshakeMode  string `yaml:"handshake_mode" json:"handshake_mode"`
 	TrafficPattern string `yaml:"traffic_pattern" json:"traffic_pattern"`
+	Profile        string `yaml:"-" json:"-"`
+	MTU            string `yaml:"-" json:"-"`
 }
 
 func (p *MieruProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interface{}, error) {
-	transport := p.Transport
-	if transport == "" {
-		transport = "TCP"
+	transport := strings.ToUpper(strings.TrimSpace(p.Transport))
+	if transport != "TCP" && transport != "UDP" {
+		return nil, fmt.Errorf("transport must be TCP or UDP")
 	}
 	options := map[string]interface{}{
 		"type":      "mieru",
@@ -60,7 +63,7 @@ func (p *MieruProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 }
 
 func (p *MieruProxy) ToSingleConfig(ext *config.ProxySetting) (string, error) {
-	transport := p.Transport
+	transport := strings.ToUpper(p.Transport)
 	if transport == "" {
 		transport = "TCP"
 	}
@@ -71,6 +74,14 @@ func (p *MieruProxy) ToSingleConfig(ext *config.ProxySetting) (string, error) {
 		q.Set("port", strconv.Itoa(p.Port))
 	}
 	q.Set("protocol", transport)
+	profile := p.Profile
+	if profile == "" {
+		profile = "default"
+	}
+	q.Set("profile", profile)
+	if p.MTU != "" {
+		q.Set("mtu", p.MTU)
+	}
 	if p.Multiplexing != "" {
 		q.Set("multiplexing", p.Multiplexing)
 	}

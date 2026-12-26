@@ -111,7 +111,7 @@ func TestSnellProxy_ToClashConfig_GlobalOverrides(t *testing.T) {
 
 	assert.Equal(t, true, clashConfig["udp"])
 	assert.Equal(t, true, clashConfig["tfo"])
-	assert.Equal(t, true, clashConfig["skip-cert-verify"])
+	assert.NotContains(t, clashConfig, "skip-cert-verify")
 	assert.Nil(t, clashConfig["tls13"])
 }
 

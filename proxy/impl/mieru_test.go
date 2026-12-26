@@ -26,6 +26,7 @@ func TestMieruProxy_InterfaceSurfaceAndClash(t *testing.T) {
 	m := &MieruProxy{
 		BaseProxy: core.BaseProxy{Type: "mieru", Remark: "mr", Server: "1.2.3.4"},
 		PortRange: "9000-9001",
+		Transport: "TCP",
 		UserName:  "u",
 		Password:  "p",
 	}

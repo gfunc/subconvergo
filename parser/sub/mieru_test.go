@@ -2,6 +2,7 @@ package sub
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -157,7 +158,7 @@ func TestMieruRejectsInvalidLinksExplicitly(t *testing.T) {
 	}
 }
 
-func TestMieruIgnoresMtuAndProfile(t *testing.T) {
+func TestMieruPreservesProfileAndMTUInURIOnly(t *testing.T) {
 	p, err := proxyParser.ParseProxy("mierus://u:p@example.com?port=6666&protocol=TCP&mtu=1400&profile=prof1")
 	assert.NoError(t, err)
 	if p == nil {
@@ -168,6 +169,12 @@ func TestMieruIgnoresMtuAndProfile(t *testing.T) {
 	assert.NotContains(t, m, "profile")
 	_, err = adapter.ParseProxy(m)
 	assert.NoError(t, err)
+
+	s := toSingleString(t, p)
+	u, err := url.Parse(s)
+	require.NoError(t, err)
+	assert.Equal(t, "prof1", u.Query().Get("profile"))
+	assert.Equal(t, "1400", u.Query().Get("mtu"))
 }
 
 func TestMieruClashRoundTripAndNoTLSOverrides(t *testing.T) {

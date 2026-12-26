@@ -80,6 +80,19 @@ func (p *MieruParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		}
 	}
 
+	mtu := ""
+	if v := q.Get("mtu"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return nil, fmt.Errorf("mierus: invalid mtu %q", v)
+		}
+		mtu = strconv.Itoa(n)
+	}
+	profile := q.Get("profile")
+	if profile == "" {
+		profile = "default"
+	}
+
 	mp := &impl.MieruProxy{
 		BaseProxy: core.BaseProxy{
 			Type:   "mieru",
@@ -92,6 +105,8 @@ func (p *MieruParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		Multiplexing:   q.Get("multiplexing"),
 		HandshakeMode:  q.Get("handshake-mode"),
 		TrafficPattern: q.Get("traffic-pattern"),
+		Profile:        profile,
+		MTU:            mtu,
 	}
 	if strings.Contains(portVal, "-") {
 		parts := strings.Split(portVal, "-")
@@ -124,25 +139,31 @@ func (p *MieruParser) ParseSingle(line string) (core.ParsableProxy, error) {
 }
 
 func (p *MieruParser) ParseClash(config map[string]interface{}) (core.ParsableProxy, error) {
+	portNum := utils.GetIntField(config, "port")
+	portRange := utils.GetStringField(config, "port-range")
+	if portNum != 0 && portRange != "" {
+		return nil, fmt.Errorf("mieru: port and port-range cannot be set at the same time")
+	}
+	transport := strings.ToUpper(strings.TrimSpace(utils.GetStringField(config, "transport")))
+	if transport != "TCP" && transport != "UDP" {
+		return nil, fmt.Errorf("mieru: transport must be TCP or UDP")
+	}
 	mp := &impl.MieruProxy{
 		BaseProxy: core.BaseProxy{
 			Type:   "mieru",
 			Server: utils.GetStringField(config, "server"),
-			Port:   utils.GetIntField(config, "port"),
+			Port:   portNum,
 			Remark: utils.GetStringField(config, "name"),
 			UDP:    utils.GetBoolPtrField(config, "udp"),
 			TFO:    utils.GetBoolPtrField(config, "tfo"),
 		},
-		PortRange:      utils.GetStringField(config, "port-range"),
-		Transport:      utils.GetStringField(config, "transport"),
+		PortRange:      portRange,
+		Transport:      transport,
 		UserName:       utils.GetStringField(config, "username"),
 		Password:       utils.GetStringField(config, "password"),
 		Multiplexing:   utils.GetStringField(config, "multiplexing"),
 		HandshakeMode:  utils.GetStringField(config, "handshake-mode"),
 		TrafficPattern: utils.GetStringField(config, "traffic-pattern"),
-	}
-	if mp.PortRange != "" {
-		mp.Port = 0
 	}
 	if mp.Remark == "" {
 		portPart := mp.PortRange
