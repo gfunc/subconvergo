@@ -97,6 +97,9 @@ func ParseMihomoConfig(content string) (*core.SubContent, error) {
 		case "naive":
 			parser := &proxy.NaiveParser{}
 			p, err = parser.ParseClash(proxyMap)
+		case "mieru":
+			parser := &proxy.MieruParser{}
+			p, err = parser.ParseClash(proxyMap)
 		default:
 			p, err = parseMihomoProxy(proxyMap)
 		}

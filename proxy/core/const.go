@@ -15,4 +15,5 @@ const (
 	TUIC_DEFAULT_GROUP      = "TUICProvider"
 	ANYTLS_DEFAULT_GROUP    = "AnyTLSProvider"
 	NAIVE_DEFAULT_GROUP     = "NaiveProvider"
+	MIERU_DEFAULT_GROUP     = "MieruProvider"
 )
