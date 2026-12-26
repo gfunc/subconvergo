@@ -241,7 +241,10 @@ func TestMihomoProxy_ToClashConfig_NonTLSOptionTypesSkipTLSOverrides(t *testing.
 	tls13 := true
 	opts := &config.ProxySetting{SCV: &scv, TLS13: &tls13}
 
-	for _, proxyType := range []string{"wireguard", "socks5", "ssh", "mieru", "sudoku", "naive"} {
+	for _, proxyType := range []string{
+		"wireguard", "socks5", "ssh", "mieru", "sudoku", "naive",
+		"easytier", "tailscale", "zerotier", "openvpn", "shadowquic", "snell",
+	} {
 		t.Run(proxyType, func(t *testing.T) {
 			m := &MihomoProxy{
 				ProxyInterface: &core.BaseProxy{Type: proxyType, Remark: proxyType + "-node", Server: "example.com", Port: 443},
@@ -257,14 +260,21 @@ func TestMihomoProxy_ToClashConfig_NonTLSOptionTypesSkipTLSOverrides(t *testing.
 		})
 	}
 
-	tlsNode := &MihomoProxy{
-		ProxyInterface: &core.BaseProxy{Type: "trojan", Remark: "tls-node", Server: "example.com", Port: 443},
-		Options:        map[string]interface{}{"type": "trojan", "name": "tls-node"},
+	for _, proxyType := range []string{
+		"trojan", "vmess", "vless", "http", "hysteria2", "tuic", "anytls",
+		"masque", "trusttunnel", "gost-relay",
+	} {
+		t.Run(proxyType+"-tls-defaults-allowed", func(t *testing.T) {
+			tlsNode := &MihomoProxy{
+				ProxyInterface: &core.BaseProxy{Type: proxyType, Remark: proxyType + "-node", Server: "example.com", Port: 443},
+				Options:        map[string]interface{}{"type": proxyType, "name": proxyType + "-node"},
+			}
+			clash, err := tlsNode.ToClashConfig(opts)
+			assert.NoError(t, err)
+			assert.Equal(t, true, clash["skip-cert-verify"])
+			assert.Equal(t, true, clash["tls13"])
+		})
 	}
-	clash, err := tlsNode.ToClashConfig(opts)
-	assert.NoError(t, err)
-	assert.Equal(t, true, clash["skip-cert-verify"])
-	assert.Equal(t, true, clash["tls13"])
 }
 
 func TestMihomoProxy_ToSingleConfig_NoPseudoLinkForBaseProxy(t *testing.T) {

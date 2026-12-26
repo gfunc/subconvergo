@@ -54,7 +54,7 @@ func (p *SingleSubscriptionParser) Parse(content string) (*core.SubContent, erro
 			idx := strings.Index(line, "://")
 			if idx != -1 {
 				protocol := line[:idx]
-				p, err = ParseMihomoProxy(protocol, line[idx:])
+				p, err = ParseMihomoProxy(protocol, line[idx+3:])
 			}
 		}
 
