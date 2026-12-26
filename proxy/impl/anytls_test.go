@@ -109,4 +109,14 @@ func TestAnyTLSProxy_ToClashConfig_GlobalOverrides(t *testing.T) {
 	assert.Equal(t, true, clashConfig["tfo"])
 	assert.Equal(t, true, clashConfig["skip-cert-verify"])
 	assert.Nil(t, clashConfig["tls13"])
+
+	nodeFalse := false
+	proxy.SCV = &nodeFalse
+	proxy.TFO = &nodeFalse
+	sourceFirst, err := proxy.ToClashConfig(globalSettings)
+	assert.NoError(t, err)
+	assert.Nil(t, sourceFirst["udp"])
+	assert.Equal(t, false, sourceFirst["tfo"])
+	assert.Equal(t, false, sourceFirst["skip-cert-verify"])
+	assert.Nil(t, sourceFirst["tls13"])
 }

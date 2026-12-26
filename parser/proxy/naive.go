@@ -217,18 +217,6 @@ func toValidatedNaiveProxy(np *impl.NaiveProxy) (core.ParsableProxy, error) {
 	return res, nil
 }
 
-func toValidatedMihomoProxy(p core.ParsableProxy) (core.ParsableProxy, error) {
-	res, err := utils.ToMihomoProxy(p)
-	if err != nil {
-		return nil, err
-	}
-	mp, ok := res.(*impl.MihomoProxy)
-	if !ok {
-		return nil, fmt.Errorf("proxy options rejected by mihomo")
-	}
-	return mp, nil
-}
-
 func deepCopyOptionMap(in map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(in))
 	for k, v := range in {

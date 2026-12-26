@@ -148,7 +148,7 @@ func (p *VLESSProxy) ToSingleConfig(ext *config.ProxySetting) (string, error) {
 		if host != "" {
 			params = append(params, "host="+url.QueryEscape(host))
 		}
-		mode := xhttpOptString(p.XHTTPOpts, "mode", p.GRPCMode)
+		mode := xhttpOptString(p.XHTTPOpts, "mode", "")
 		if mode != "" {
 			params = append(params, "mode="+url.QueryEscape(mode))
 		}
@@ -372,9 +372,6 @@ func (p *VLESSProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 		}
 		if p.Host != "" {
 			xhttpOpts["host"] = p.Host
-		}
-		if p.GRPCMode != "" {
-			xhttpOpts["mode"] = p.GRPCMode
 		}
 		options["xhttp-opts"] = xhttpOpts
 
