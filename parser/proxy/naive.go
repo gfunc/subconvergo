@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"strconv"
@@ -58,6 +59,11 @@ func (p *NaiveParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		return nil, fmt.Errorf("naive link invalid query: %w", err)
 	}
 
+	extraHeaders, err := normalizeExtraHeadersLF(q.Get("extra-headers"))
+	if err != nil {
+		return nil, err
+	}
+
 	np := &impl.NaiveProxy{
 		BaseProxy: core.BaseProxy{
 			Type:   "naive",
@@ -66,22 +72,34 @@ func (p *NaiveParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		},
 		Protocol:     protocol,
 		SNI:          q.Get("sni"),
-		ExtraHeaders: q.Get("extra-headers"),
+		ExtraHeaders: extraHeaders,
 		CA:           q.Get("ca"),
 	}
 	if u.User != nil {
-		np.UserName = u.User.Username()
-		np.Password, _ = u.User.Password()
+		if pw, hasColon := u.User.Password(); hasColon {
+			np.UserName = u.User.Username()
+			np.Password = pw
+		} else {
+			np.UserName = ""
+			np.Password = u.User.Username()
+		}
 	}
 
-	if v := q.Get("insecure-concurrency"); v != "" {
-		np.InsecureConcurrency, _ = strconv.Atoi(v)
-	}
-	if v := q.Get("idle-timeout"); v != "" {
-		np.IdleTimeout, _ = strconv.Atoi(v)
-	}
-	if v := q.Get("tunnel-timeout"); v != "" {
-		np.TunnelTimeout, _ = strconv.Atoi(v)
+	for _, field := range []struct {
+		key string
+		dst *int
+	}{
+		{"insecure-concurrency", &np.InsecureConcurrency},
+		{"idle-timeout", &np.IdleTimeout},
+		{"tunnel-timeout", &np.TunnelTimeout},
+	} {
+		if v := q.Get(field.key); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 || int64(n) > math.MaxInt32 {
+				return nil, fmt.Errorf("naive link invalid %s value: %s", field.key, v)
+			}
+			*field.dst = n
+		}
 	}
 	if v := q.Get("udp"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -104,6 +122,17 @@ func (p *NaiveParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		}
 		np.UDPOverTCPVersion = ver
 	}
+	switch v := q.Get("padding"); v {
+	case "true", "1":
+		b := true
+		np.Padding = &b
+	case "false", "0":
+		b := false
+		np.Padding = &b
+	case "":
+	default:
+		return nil, fmt.Errorf("naive link invalid padding value: %s", v)
+	}
 	if ech := q.Get("ech"); ech != "" {
 		np.ECHOpts = map[string]interface{}{
 			"enable": true,
@@ -120,10 +149,14 @@ func (p *NaiveParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		np.Group = core.NAIVE_DEFAULT_GROUP
 	}
 
-	return toValidatedMihomoProxy(np)
+	return toValidatedNaiveProxy(np)
 }
 
 func (p *NaiveParser) ParseClash(config map[string]interface{}) (core.ParsableProxy, error) {
+	extraHeaders, err := normalizeExtraHeadersLF(utils.GetStringField(config, "extra-headers"))
+	if err != nil {
+		return nil, err
+	}
 	np := &impl.NaiveProxy{
 		BaseProxy: core.BaseProxy{
 			Type:   "naive",
@@ -136,7 +169,7 @@ func (p *NaiveParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 		Protocol:            utils.GetStringField(config, "protocol"),
 		SNI:                 utils.GetStringField(config, "sni"),
 		InsecureConcurrency: utils.GetIntField(config, "insecure-concurrency"),
-		ExtraHeaders:        utils.GetStringField(config, "extra-headers"),
+		ExtraHeaders:        extraHeaders,
 		IdleTimeout:         utils.GetIntField(config, "idle-timeout"),
 		TunnelTimeout:       utils.GetIntField(config, "tunnel-timeout"),
 		CA:                  utils.GetStringField(config, "ca"),
@@ -159,7 +192,29 @@ func (p *NaiveParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 	}
 	np.Group = core.NAIVE_DEFAULT_GROUP
 
-	return toValidatedMihomoProxy(np)
+	return toValidatedNaiveProxy(np)
+}
+
+func normalizeExtraHeadersLF(s string) (string, error) {
+	if strings.Contains(strings.ReplaceAll(s, "\r\n", ""), "\r") {
+		return "", fmt.Errorf("naive: extra-headers contains bare carriage return")
+	}
+	return strings.ReplaceAll(s, "\r\n", "\n"), nil
+}
+
+func toValidatedNaiveProxy(np *impl.NaiveProxy) (core.ParsableProxy, error) {
+	res, err := toValidatedMihomoProxy(np)
+	if err != nil {
+		return nil, err
+	}
+	if mp, ok := res.(*impl.MihomoProxy); ok && mp.Options != nil {
+		if np.ExtraHeaders != "" {
+			mp.Options["extra-headers"] = np.ExtraHeaders
+		} else {
+			delete(mp.Options, "extra-headers")
+		}
+	}
+	return res, nil
 }
 
 func toValidatedMihomoProxy(p core.ParsableProxy) (core.ParsableProxy, error) {

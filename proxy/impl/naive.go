@@ -25,17 +25,12 @@ type NaiveProxy struct {
 	CA                  string                 `yaml:"ca" json:"ca"`
 	UDPOverTCP          *bool                  `yaml:"udp-over-tcp" json:"udp-over-tcp"`
 	UDPOverTCPVersion   int                    `yaml:"udp-over-tcp-version" json:"udp-over-tcp-version"`
+	Padding             *bool                  `yaml:"-" json:"-"`
 }
 
-func normalizeLF(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	return strings.ReplaceAll(s, "\r", "")
-}
-
-// extraHeadersCRLF restores CRLF separators for mihomo after sanitization kept
-// only LF and stripped all CR, so bare CR cannot be smuggled into CONNECT headers.
 func extraHeadersCRLF(s string) string {
-	return strings.ReplaceAll(normalizeLF(s), "\n", "\r\n")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\n", "\r\n")
 }
 
 func (p *NaiveProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interface{}, error) {
@@ -138,7 +133,10 @@ func (p *NaiveProxy) ToSingleConfig(ext *config.ProxySetting) (string, error) {
 		q.Set("insecure-concurrency", strconv.Itoa(p.InsecureConcurrency))
 	}
 	if p.ExtraHeaders != "" {
-		q.Set("extra-headers", normalizeLF(p.ExtraHeaders))
+		q.Set("extra-headers", extraHeadersCRLF(p.ExtraHeaders))
+	}
+	if p.Padding != nil {
+		q.Set("padding", strconv.FormatBool(*p.Padding))
 	}
 	if p.IdleTimeout > 0 {
 		q.Set("idle-timeout", strconv.Itoa(p.IdleTimeout))
@@ -188,6 +186,21 @@ func (p *NaiveProxy) ToSingboxConfig(ext *config.ProxySetting) (map[string]inter
 	if p.SNI != "" {
 		tlsOpts["server_name"] = p.SNI
 	}
+	if p.CA != "" {
+		tlsOpts["certificate"] = p.CA
+	}
+	if enabled, _ := p.ECHOpts["enable"].(bool); enabled {
+		echOpts := map[string]interface{}{"enabled": true}
+		if cfg, ok := p.ECHOpts["config"]; ok && cfg != nil {
+			switch cfg.(type) {
+			case string, []string:
+				echOpts["config"] = cfg
+			default:
+				return nil, fmt.Errorf("naive: unsupported sing-box ech config type %T", cfg)
+			}
+		}
+		tlsOpts["ech"] = echOpts
+	}
 	outbound["tls"] = tlsOpts
 	if protocol == "quic" {
 		outbound["quic"] = true
@@ -211,7 +224,11 @@ func (p *NaiveProxy) ToSingboxConfig(ext *config.ProxySetting) (map[string]inter
 		outbound["udp_over_tcp"] = uot
 	}
 	if p.ExtraHeaders != "" {
-		if eh := naiveExtraHeadersToSingbox(p.ExtraHeaders); len(eh) > 0 {
+		eh, err := naiveExtraHeadersToSingbox(p.ExtraHeaders)
+		if err != nil {
+			return nil, err
+		}
+		if len(eh) > 0 {
 			outbound["extra_headers"] = eh
 		}
 	}
@@ -221,20 +238,20 @@ func (p *NaiveProxy) ToSingboxConfig(ext *config.ProxySetting) (map[string]inter
 	return outbound, nil
 }
 
-func naiveExtraHeadersToSingbox(raw string) map[string]interface{} {
+func naiveExtraHeadersToSingbox(raw string) (map[string]interface{}, error) {
 	values := make(map[string][]string)
-	for _, line := range strings.Split(normalizeLF(raw), "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 		name, val, ok := strings.Cut(line, ":")
 		if !ok {
-			continue
+			return nil, fmt.Errorf("naive: malformed extra-headers line without ':'")
 		}
 		name = strings.TrimSpace(name)
 		if name == "" {
-			continue
+			return nil, fmt.Errorf("naive: malformed extra-headers line with empty name")
 		}
 		values[name] = append(values[name], strings.TrimSpace(val))
 	}
@@ -246,5 +263,5 @@ func naiveExtraHeadersToSingbox(raw string) map[string]interface{} {
 			out[name] = vals
 		}
 	}
-	return out
+	return out, nil
 }

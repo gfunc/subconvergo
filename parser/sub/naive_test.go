@@ -96,12 +96,13 @@ func TestNaiveURIParsingAndRoundTrip(t *testing.T) {
 			},
 		},
 		{
-			name:         "quic with user only",
+			name:         "quic with colonless userinfo as password",
 			link:         "naive+quic://user@quic.example.com:8443",
 			wantProtocol: "quic",
 			wantPort:     8443,
 			check: func(t *testing.T, m map[string]interface{}, s string) {
-				assert.Equal(t, "user", m["username"])
+				assert.Equal(t, "user", m["password"])
+				assert.NotContains(t, m, "username")
 				assert.True(t, strings.HasPrefix(s, "naive+quic://"))
 			},
 		},
@@ -174,8 +175,10 @@ func TestNaiveURIParsingAndRoundTrip(t *testing.T) {
 
 			m2 := toClashMap(t, p2)
 			m3 := toClashMap(t, p3)
+			assert.Equal(t, s1, s2, "link must be stable from first to second round trip")
 			for _, k := range []string{"username", "password", "sni", "udp", "udp-over-tcp", "udp-over-tcp-version", "insecure-concurrency"} {
-				assert.Equal(t, m2[k], m3[k], "field %s must survive round trip", k)
+				assert.Equal(t, m[k], m2[k], "field %s must match original after first round trip", k)
+				assert.Equal(t, m[k], m3[k], "field %s must match original after second round trip", k)
 			}
 		})
 	}
@@ -238,7 +241,7 @@ func TestNaiveClashFidelitySanitizationAndSingbox(t *testing.T) {
     insecure-concurrency: 2
     idle-timeout: 120
     tunnel-timeout: 300
-    extra-headers: "X-A: 1\r\nX-B: 2\x00\x07\rX-C: 3"
+    extra-headers: "X-A: 1\r\nX-B: 2\x00\x07\r\nX-C: 3"
     ech-opts:
       enable: true
       query-server-name: ech.example.com
@@ -280,7 +283,7 @@ func TestNaiveClashFidelitySanitizationAndSingbox(t *testing.T) {
 	caOut, _ := node["ca"].(string)
 	assert.Equal(t, caPEM, caOut)
 	ehOut, _ := node["extra-headers"].(string)
-	assert.Equal(t, "X-A: 1\r\nX-B: 2X-C: 3", ehOut)
+	assert.Equal(t, "X-A: 1\r\nX-B: 2\r\nX-C: 3", ehOut)
 	assert.Equal(t, strings.Count(ehOut, "\r"), strings.Count(ehOut, "\r\n"))
 	echOut, ok := node["ech-opts"].(map[string]interface{})
 	assert.True(t, ok)
@@ -319,7 +322,8 @@ func TestNaiveClashFidelitySanitizationAndSingbox(t *testing.T) {
 		ehMap, ok := sb["extra_headers"].(map[string]interface{})
 		assert.True(t, ok)
 		if ok {
-			assert.Equal(t, "2X-C: 3", ehMap["X-B"])
+			assert.Equal(t, "2", ehMap["X-B"])
+			assert.Equal(t, "3", ehMap["X-C"])
 		}
 	}
 }
