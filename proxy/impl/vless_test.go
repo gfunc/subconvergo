@@ -508,7 +508,7 @@ func TestVLESSProxy_XHTTPOptsNotMutated(t *testing.T) {
 	xo, ok := m["xhttp-opts"].(map[string]interface{})
 	assert.True(t, ok)
 	assert.Equal(t, "/override", xo["path"])
-	assert.Equal(t, "packet-up", xo["mode"])
+	assert.NotContains(t, xo, "mode")
 	assert.Equal(t, 2097152, xo["max-receive-buffer-per-stream"])
 
 	xo["path"] = "mutated"

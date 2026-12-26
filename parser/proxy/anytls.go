@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,74 +28,63 @@ func (p *AnyTLSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		return nil, fmt.Errorf("not a valid anytls:// link")
 	}
 
-	line = line[9:] // Remove anytls://
-
-	var remark, password, server, portStr string
-	var sni, fingerprint string
-	var alpn []string
-	var idleSessionCheckInterval, idleSessionTimeout, minIdleSession int
-	var tfo, allowInsecure bool
-	var udp *bool
-
-	// Handle remark
-	if idx := strings.LastIndex(line, "#"); idx != -1 {
-		remark = utils.UrlDecode(line[idx+1:])
-		line = line[:idx]
+	u, err := url.Parse(line)
+	if err != nil {
+		return nil, fmt.Errorf("invalid anytls link: %w", err)
 	}
 
-	// Handle query params
-	if idx := strings.Index(line, "?"); idx != -1 {
-		queryStr := line[idx+1:]
-		line = line[:idx]
-
-		params, _ := url.ParseQuery(queryStr)
-
-		password = params.Get("password")
-		sni = params.Get("peer")
-		if val := params.Get("alpn"); val != "" {
-			alpn = strings.Split(val, ",")
-		}
-		fingerprint = params.Get("hpkp")
-
-		if params.Get("tfo") == "1" || params.Get("tfo") == "true" {
-			tfo = true
-		}
-		if params.Get("insecure") == "1" || params.Get("insecure") == "true" {
-			allowInsecure = true
-		}
-		if v := params.Get("udp"); v != "" {
-			if b, err := strconv.ParseBool(v); err == nil {
-				udp = &b
-			}
-		}
-
-		idleSessionCheckInterval, _ = strconv.Atoi(params.Get("idle_session_check_interval"))
-		idleSessionTimeout, _ = strconv.Atoi(params.Get("idle_session_timeout"))
-		minIdleSession, _ = strconv.Atoi(params.Get("min_idle_session"))
-	}
-
-	// Handle user info (password@server:port)
-	if idx := strings.Index(line, "@"); idx != -1 {
-		// password@server:port
-		password = line[:idx]
-		line = line[idx+1:]
-	}
-
-	// Handle server:port
-	if idx := strings.LastIndex(line, ":"); idx != -1 {
-		server = line[:idx]
-		portStr = line[idx+1:]
-	} else {
+	server := u.Hostname()
+	portStr := u.Port()
+	if server == "" || portStr == "" {
 		return nil, fmt.Errorf("invalid server:port format")
 	}
-
 	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid port: %v", err)
+	if err != nil || port < 1 || port > 65535 {
+		return nil, fmt.Errorf("invalid port: %s", portStr)
 	}
 
+	params, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return nil, fmt.Errorf("invalid anytls query: %w", err)
+	}
+
+	password := params.Get("password")
+	if u.User != nil {
+		if pw, ok := u.User.Password(); ok && u.User.Username() != "" {
+			password = u.User.Username() + ":" + pw
+		} else if un := u.User.Username(); un != "" {
+			password = un
+		}
+	}
+
+	sni := params.Get("peer")
+	if sni == "" {
+		sni = params.Get("sni")
+	}
+	var alpn []string
+	if val := params.Get("alpn"); val != "" {
+		alpn = strings.Split(val, ",")
+	}
+	fingerprint := params.Get("hpkp")
+
+	tfo := params.Get("tfo") == "1" || params.Get("tfo") == "true"
+	allowInsecure := params.Get("insecure") == "1" || params.Get("insecure") == "true"
+	var udp *bool
+	if v := params.Get("udp"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("anytls link invalid udp value: %s", v)
+		}
+		udp = &b
+	}
+
+	idleSessionCheckInterval, _ := strconv.Atoi(params.Get("idle_session_check_interval"))
+	idleSessionTimeout, _ := strconv.Atoi(params.Get("idle_session_timeout"))
+	minIdleSession, _ := strconv.Atoi(params.Get("min_idle_session"))
+
+	remark := u.Fragment
 	if remark == "" {
-		remark = fmt.Sprintf("%s:%d", server, port)
+		remark = net.JoinHostPort(server, strconv.Itoa(port))
 	}
 
 	pObj := &impl.AnyTLSProxy{
@@ -150,5 +140,5 @@ func (p *AnyTLSParser) ParseClash(config map[string]interface{}) (core.ParsableP
 		}
 	}
 
-	return utils.ToMihomoProxy(at)
+	return toValidatedMihomoProxy(at)
 }

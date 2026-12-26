@@ -10,6 +10,7 @@ import (
 	"github.com/gfunc/subconvergo/parser/utils"
 	"github.com/gfunc/subconvergo/proxy/core"
 	"github.com/gfunc/subconvergo/proxy/impl"
+	vlessencryption "github.com/metacubex/mihomo/transport/vless/encryption"
 )
 
 type VLESSParser struct{}
@@ -85,7 +86,6 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		fingerprint = params.Get("fp")
 		publicKey = params.Get("pbk")
 		shortID = params.Get("sid")
-		grpcMode = params.Get("mode")
 		grpcServiceName = params.Get("serviceName")
 		encryption = params.Get("encryption")
 
@@ -107,6 +107,7 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 				xhttpOpts["mode"] = v
 			}
 		case "grpc":
+			grpcMode = params.Get("mode")
 			if grpcServiceName == "" {
 				grpcServiceName = params.Get("serviceName")
 			}
@@ -149,6 +150,11 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	}
 	if group == "" {
 		group = core.VLESS_DEFAULT_GROUP
+	}
+	if encryption != "" {
+		if _, err := vlessencryption.NewClient(encryption); err != nil {
+			return nil, fmt.Errorf("invalid vless encryption: %w", err)
+		}
 	}
 
 	pObj := &impl.VLESSProxy{
@@ -236,6 +242,11 @@ func (p *VLESSParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 	v.Certificate = utils.GetStringField(config, "certificate")
 	v.PrivateKeyPem = utils.GetStringField(config, "private-key")
 	v.VlessEncryption = utils.GetStringField(config, "encryption")
+	if v.VlessEncryption != "" {
+		if _, err := vlessencryption.NewClient(v.VlessEncryption); err != nil {
+			return nil, fmt.Errorf("invalid vless encryption: %w", err)
+		}
+	}
 
 	if config["skip-cert-verify"] == true {
 		v.AllowInsecure = true
