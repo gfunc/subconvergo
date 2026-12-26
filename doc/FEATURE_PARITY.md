@@ -74,7 +74,7 @@
 | ShadowsocksR | ✅ | Auto-convert to SS when applicable |
 | VMess | ✅ | All transports (TCP, WS, H2, gRPC, QUIC), TLS/XTLS |
 | Trojan | ✅ | Standard, WebSocket, gRPC |
-| VLESS | ✅ | Flow control, Reality, all transports |
+| VLESS | ✅ | Flow control, Reality, `encryption` link param, `xhttp`/`xhttp-opts`, all transports |
 | Hysteria | ✅ | v1, bandwidth config, obfuscation |
 | Hysteria2 | ✅ | v2, Salamander obfuscation |
 | TUIC | ✅ | QUIC, BBR/Cubic congestion control |

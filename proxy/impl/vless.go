@@ -32,21 +32,22 @@ type VLESSProxy struct {
 	XTLS            int      `yaml:"xtls" json:"xtls"`
 
 	// New mihomo parameters
-	PacketEncoding           string `yaml:"packet_encoding" json:"packet_encoding"`
-	XUDP                     *bool  `yaml:"xudp" json:"xudp"`
-	PacketAddr               *bool  `yaml:"packet_addr" json:"packet_addr"`
-	ClientFingerprint        string `yaml:"client_fingerprint" json:"client_fingerprint"`
-	FlowSet                  bool   `yaml:"flow_set" json:"flow_set"`
-	IpVersion                string `yaml:"ip_version" json:"ip_version"`
-	EchEnable                *bool  `yaml:"ech_enable" json:"ech_enable"`
-	EchConfig                string `yaml:"ech_config" json:"ech_config"`
-	Certificate              string `yaml:"certificate" json:"certificate"`
-	PrivateKeyPem            string `yaml:"private_key_pem" json:"private_key_pem"`
-	VlessEncryption          string `yaml:"vless_encryption" json:"vless_encryption"`
-	WsMaxEarlyData           int    `yaml:"ws_max_early_data" json:"ws_max_early_data"`
-	WsEarlyDataHeaderName    string `yaml:"ws_early_data_header_name" json:"ws_early_data_header_name"`
-	V2rayHttpUpgrade         *bool  `yaml:"v2ray_http_upgrade" json:"v2ray_http_upgrade"`
-	V2rayHttpUpgradeFastOpen *bool  `yaml:"v2ray_http_upgrade_fast_open" json:"v2ray_http_upgrade_fast_open"`
+	PacketEncoding           string                 `yaml:"packet_encoding" json:"packet_encoding"`
+	XUDP                     *bool                  `yaml:"xudp" json:"xudp"`
+	PacketAddr               *bool                  `yaml:"packet_addr" json:"packet_addr"`
+	ClientFingerprint        string                 `yaml:"client_fingerprint" json:"client_fingerprint"`
+	FlowSet                  bool                   `yaml:"flow_set" json:"flow_set"`
+	IpVersion                string                 `yaml:"ip_version" json:"ip_version"`
+	EchEnable                *bool                  `yaml:"ech_enable" json:"ech_enable"`
+	EchConfig                string                 `yaml:"ech_config" json:"ech_config"`
+	Certificate              string                 `yaml:"certificate" json:"certificate"`
+	PrivateKeyPem            string                 `yaml:"private_key_pem" json:"private_key_pem"`
+	VlessEncryption          string                 `yaml:"vless_encryption" json:"vless_encryption"`
+	XHTTPOpts                map[string]interface{} `yaml:"xhttp_opts" json:"xhttp_opts"`
+	WsMaxEarlyData           int                    `yaml:"ws_max_early_data" json:"ws_max_early_data"`
+	WsEarlyDataHeaderName    string                 `yaml:"ws_early_data_header_name" json:"ws_early_data_header_name"`
+	V2rayHttpUpgrade         *bool                  `yaml:"v2ray_http_upgrade" json:"v2ray_http_upgrade"`
+	V2rayHttpUpgradeFastOpen *bool                  `yaml:"v2ray_http_upgrade_fast_open" json:"v2ray_http_upgrade_fast_open"`
 }
 
 // isCertFingerprint reports whether s looks like a SHA-256 certificate pin
@@ -138,10 +139,27 @@ func (p *VLESSProxy) ToSingleConfig(ext *config.ProxySetting) (string, error) {
 		if p.Host != "" {
 			params = append(params, fmt.Sprintf("host=%s", p.Host))
 		}
+	} else if p.Network == "xhttp" {
+		path := xhttpOptString(p.XHTTPOpts, "path", p.Path)
+		if path != "" {
+			params = append(params, "path="+url.QueryEscape(path))
+		}
+		host := xhttpOptString(p.XHTTPOpts, "host", p.Host)
+		if host != "" {
+			params = append(params, "host="+url.QueryEscape(host))
+		}
+		mode := xhttpOptString(p.XHTTPOpts, "mode", p.GRPCMode)
+		if mode != "" {
+			params = append(params, "mode="+url.QueryEscape(mode))
+		}
 	} else if p.Network == "tcp" {
 		if p.Host != "" {
 			params = append(params, fmt.Sprintf("headerType=http&host=%s", p.Host))
 		}
+	}
+
+	if p.VlessEncryption != "" {
+		params = append(params, "encryption="+url.QueryEscape(p.VlessEncryption))
 	}
 
 	link += "?" + strings.Join(params, "&")
@@ -344,6 +362,22 @@ func (p *VLESSProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 		}
 		options["grpc-opts"] = grpcOpts
 
+	case "xhttp":
+		xhttpOpts := make(map[string]interface{}, len(p.XHTTPOpts)+3)
+		for k, v := range p.XHTTPOpts {
+			xhttpOpts[k] = v
+		}
+		if p.Path != "" {
+			xhttpOpts["path"] = p.Path
+		}
+		if p.Host != "" {
+			xhttpOpts["host"] = p.Host
+		}
+		if p.GRPCMode != "" {
+			xhttpOpts["mode"] = p.GRPCMode
+		}
+		options["xhttp-opts"] = xhttpOpts
+
 	case "http":
 		httpOpts := make(map[string]interface{})
 		httpOpts["method"] = "GET"
@@ -378,6 +412,16 @@ func (p *VLESSProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interfa
 	}
 
 	return options, nil
+}
+
+func xhttpOptString(opts map[string]interface{}, key, override string) string {
+	if override != "" {
+		return override
+	}
+	if s, ok := opts[key].(string); ok {
+		return s
+	}
+	return ""
 }
 
 func (p *VLESSProxy) ToSurgeConfig(ext *config.ProxySetting) (string, error) {

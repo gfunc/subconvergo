@@ -489,3 +489,29 @@ func TestVLESSProxy_ToQuantumultXConfig_Flags(t *testing.T) {
 	assert.Contains(t, result, "fast-open=true")
 	assert.Contains(t, result, "udp-relay=true")
 }
+
+func TestVLESSProxy_XHTTPOptsNotMutated(t *testing.T) {
+	p := &VLESSProxy{
+		BaseProxy: core.BaseProxy{Type: "vless", Remark: "x1", Server: "example.com", Port: 443},
+		UUID:      "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+		Network:   "xhttp",
+		Path:      "/override",
+		GRPCMode:  "packet-up",
+		XHTTPOpts: map[string]interface{}{
+			"path":                          "/orig",
+			"max-receive-buffer-per-stream": 2097152,
+		},
+	}
+	m, err := p.ToClashConfig(&config.ProxySetting{})
+	assert.NoError(t, err)
+	assert.NotContains(t, m, "grpc-opts")
+	xo, ok := m["xhttp-opts"].(map[string]interface{})
+	assert.True(t, ok)
+	assert.Equal(t, "/override", xo["path"])
+	assert.Equal(t, "packet-up", xo["mode"])
+	assert.Equal(t, 2097152, xo["max-receive-buffer-per-stream"])
+
+	xo["path"] = "mutated"
+	assert.Equal(t, "/orig", p.XHTTPOpts["path"])
+	assert.NotContains(t, p.XHTTPOpts, "mode")
+}

@@ -152,7 +152,7 @@ func (p *NaiveParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 		np.UDPOverTCPVersion = ver
 	}
 	if echOpts, ok := config["ech-opts"].(map[string]interface{}); ok && len(echOpts) > 0 {
-		np.ECHOpts = copyNaiveOptionMap(echOpts)
+		np.ECHOpts = deepCopyOptionMap(echOpts)
 	}
 	if np.Remark == "" {
 		np.Remark = net.JoinHostPort(np.Server, strconv.Itoa(np.Port))
@@ -174,17 +174,17 @@ func toValidatedMihomoProxy(p core.ParsableProxy) (core.ParsableProxy, error) {
 	return mp, nil
 }
 
-func copyNaiveOptionMap(in map[string]interface{}) map[string]interface{} {
+func deepCopyOptionMap(in map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(in))
 	for k, v := range in {
 		switch val := v.(type) {
 		case map[string]interface{}:
-			out[k] = copyNaiveOptionMap(val)
+			out[k] = deepCopyOptionMap(val)
 		case []interface{}:
 			s := make([]interface{}, len(val))
 			for i, item := range val {
 				if m, ok := item.(map[string]interface{}); ok {
-					s[i] = copyNaiveOptionMap(m)
+					s[i] = deepCopyOptionMap(m)
 				} else {
 					s[i] = item
 				}

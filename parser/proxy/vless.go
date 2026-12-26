@@ -31,7 +31,8 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 	line = line[8:]
 
 	var remark, uuid, server, port, network, flow, security, sni, path, host, group string
-	var fingerprint, publicKey, shortID, grpcMode, grpcServiceName string
+	var fingerprint, publicKey, shortID, grpcMode, grpcServiceName, encryption string
+	var xhttpOpts map[string]interface{}
 	var alpn []string
 	var allowInsecure bool
 	var udp, tfo, scv, tls13 *bool
@@ -86,11 +87,25 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		shortID = params.Get("sid")
 		grpcMode = params.Get("mode")
 		grpcServiceName = params.Get("serviceName")
+		encryption = params.Get("encryption")
 
 		switch network {
 		case "ws":
 			path = params.Get("path")
 			host = params.Get("host")
+		case "xhttp":
+			path = params.Get("path")
+			host = params.Get("host")
+			xhttpOpts = make(map[string]interface{})
+			if v := params.Get("path"); v != "" {
+				xhttpOpts["path"] = v
+			}
+			if v := params.Get("host"); v != "" {
+				xhttpOpts["host"] = v
+			}
+			if v := params.Get("mode"); v != "" {
+				xhttpOpts["mode"] = v
+			}
 		case "grpc":
 			if grpcServiceName == "" {
 				grpcServiceName = params.Get("serviceName")
@@ -162,6 +177,8 @@ func (p *VLESSParser) ParseSingle(line string) (core.ParsableProxy, error) {
 		ShortID:         shortID,
 		GRPCMode:        grpcMode,
 		GRPCServiceName: grpcServiceName,
+		VlessEncryption: encryption,
+		XHTTPOpts:       xhttpOpts,
 	}
 	return utils.ToMihomoProxy(pObj)
 }
@@ -248,6 +265,10 @@ func (p *VLESSParser) ParseClash(config map[string]interface{}) (core.ParsablePr
 		v.Path = utils.GetStringField(grpcOpts, "grpc-service-name")
 		v.GRPCServiceName = utils.GetStringField(grpcOpts, "grpc-service-name")
 		v.GRPCMode = utils.GetStringField(grpcOpts, "grpc-mode")
+	}
+
+	if xhttpOpts, ok := config["xhttp-opts"].(map[string]interface{}); ok {
+		v.XHTTPOpts = deepCopyOptionMap(xhttpOpts)
 	}
 
 	if httpOpts, ok := config["http-opts"].(map[string]interface{}); ok {
