@@ -79,7 +79,8 @@
 | Hysteria2 | ✅ | v2, Salamander obfuscation |
 | TUIC | ✅ | QUIC, BBR/Cubic congestion control |
 | AnyTLS | ✅ | Full TLS-based proxy support |
-| Snell | ✅ | Link, Surge, and Clash format parsing |
+| Snell | ✅ | v1–v6, v6 `userkey`/`mode`/`reuse`; Link, Surge, and Clash format parsing |
+| Naive | ✅ | Clash mihomo (`https`/`quic`/`http`, UoT, `ech-opts`, `ca`, `extra-headers`); `naive+https://`/`naive+quic://`/`naive+http://` links; sing-box output for `https`/`quic` (no `insecure`/`alpn`, cleartext `http` unsupported) |
 | WireGuard | ✅ | Surge and Clash format parsing (no standalone link) |
 | SOCKS5 | ✅ | Link, Surge, and Telegram format parsing |
 | HTTP/HTTPS | ✅ | Link, Surge, and Telegram format parsing |

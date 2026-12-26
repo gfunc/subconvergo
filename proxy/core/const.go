@@ -14,4 +14,5 @@ const (
 	HYSTERIA2_DEFAULT_GROUP = "Hysteria2Provider"
 	TUIC_DEFAULT_GROUP      = "TUICProvider"
 	ANYTLS_DEFAULT_GROUP    = "AnyTLSProvider"
+	NAIVE_DEFAULT_GROUP     = "NaiveProvider"
 )
