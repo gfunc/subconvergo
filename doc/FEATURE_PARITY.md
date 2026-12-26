@@ -78,7 +78,7 @@
 | Hysteria | ✅ | v1, bandwidth config, obfuscation |
 | Hysteria2 | ✅ | v2, Salamander obfuscation |
 | TUIC | ✅ | QUIC, BBR/Cubic congestion control |
-| AnyTLS | ✅ | Full TLS-based proxy support |
+| AnyTLS | ✅ | Full TLS-based proxy support; Clash YAML typed parsing feeding Clash, sing-box and `mixed` outputs; `udp` field |
 | Snell | ✅ | v1–v6, v6 `userkey`/`mode`/`reuse`; Link, Surge, and Clash format parsing |
 | Naive | ✅ | Clash mihomo (`https`/`quic`/`http`, UoT, `ech-opts`, `ca`, `extra-headers`); `naive+https://`/`naive+quic://`/`naive+http://` links; sing-box output for `https`/`quic` (no `insecure`/`alpn`, cleartext `http` unsupported) |
 | Mieru | ✅ | Clash mihomo (`port` XOR `port-range`, `TCP`/`UDP`, multiplexing/handshake/traffic-pattern); official `mierus://` links (single port binding per link); skipped for sing-box (no mieru outbound) |

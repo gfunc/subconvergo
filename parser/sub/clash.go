@@ -100,6 +100,9 @@ func ParseMihomoConfig(content string) (*core.SubContent, error) {
 		case "mieru":
 			parser := &proxy.MieruParser{}
 			p, err = parser.ParseClash(proxyMap)
+		case "anytls":
+			parser := &proxy.AnyTLSParser{}
+			p, err = parser.ParseClash(proxyMap)
 		default:
 			p, err = parseMihomoProxy(proxyMap)
 		}

@@ -108,6 +108,9 @@ func (p *AnyTLSProxy) ToClashConfig(ext *config.ProxySetting) (map[string]interf
 	if tfo != nil && *tfo {
 		options["tfo"] = true
 	}
+	if p.UDP != nil {
+		options["udp"] = *p.UDP
+	}
 
 	return options, nil
 }
