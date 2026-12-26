@@ -288,17 +288,17 @@ func SanitizeProxy(pObj core.ParsableProxy) {
 	sanitizeProxyValue(reflect.ValueOf(pObj))
 }
 
-// pemFields are proxy option keys whose value is PEM or raw base64 key
-// material. PEM is multi-line by definition; stripping its newlines yields
-// an unparseable certificate. Only the newline is preserved for these keys —
-// every other control character is still removed, and every other field
-// still goes through SanitizeScalarField.
+// pemFields are proxy option keys whose value must keep line breaks: PEM/key
+// material or newline-separated header lists (extra-headers). Only the newline
+// is preserved for these keys — every other control character including '\r' is
+// removed, and every other field still goes through SanitizeScalarField.
 var pemFields = map[string]bool{
 	"certificate":    true,
 	"private-key":    true,
 	"ca":             true,
 	"public-key":     true,
 	"pre-shared-key": true,
+	"extra-headers":  true,
 }
 
 // IsPemField reports whether the option key holds PEM/key material that must
